@@ -3,13 +3,13 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { claude } from '../lib/api.js'
 import { formatDay } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
-import { DEFAULT_FILTER, describeFilter } from '../lib/filters.js'
 import { normalize } from '../lib/grade.js'
-import { RULES, describeMeetingTime, meetingPool, meetingStats, minutesLeft, monthName, rankOf, roundBadges } from '../lib/meeting.js'
+import { meetingPool, meetingStats, minutesLeft, monthName, rankOf, roundBadges } from '../lib/meeting.js'
 import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
+import MeetingRules from './MeetingRules.jsx'
 
 const points = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`
 const message = (err) => (err.code === 'offline' ? 'Dafür brauchst du eine Internetverbindung.' : err.message)
@@ -17,9 +17,6 @@ const message = (err) => (err.code === 'offline' ? 'Dafür brauchst du eine Inte
 const TZ = 'Europe/Berlin'
 const clock = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ })
 const weekdayClock = (iso) => `${new Date(iso).toLocaleDateString('de-DE', { weekday: 'long', timeZone: TZ })}, ${clock(iso)} Uhr`
-
-/** Kurzbeschreibung des gemeinsamen Wortpools, z. B. "Nur Jugendwörter des Jahres". */
-const describePool = (filter, vocab) => describeFilter({ ...DEFAULT_FILTER, ...filter }, vocab) || 'Alle Wörter'
 
 // So oft holt die offene Meeting-Ansicht den Stand neu: Im Meeting sollen alle
 // sehen, wer abgehakt hat und wie lange noch getippt werden kann.
@@ -31,13 +28,13 @@ const POLL_MS = 20_000
  * Stand haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle
  * dieselbe Runde und dieselbe Rangliste sehen.
  */
-export default function Meeting({ onClose }) {
+export default function Meeting({ onClose, initialView = 'hub' }) {
   const [deck] = useState(() => deckOf(getState().deck))
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
   const game = useStore((s) => s.game)
 
-  const [view, setView] = useState('hub') // hub | draw | challenge | tip | outcome
+  const [view, setView] = useState(initialView) // hub | draw | challenge | tip | outcome | rules
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
   const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
@@ -145,7 +142,12 @@ export default function Meeting({ onClose }) {
   let footer = null
   let onBack = null
 
-  if (view === 'outcome' && outcome) {
+  if (view === 'rules') {
+    // Die Regeln lassen sich auch ohne Spielstand lesen (z. B. offline).
+    title = 'Spielregeln'
+    onBack = back
+    body = <MeetingRules game={game?.round ? game : null} vocab={vocab} />
+  } else if (view === 'outcome' && outcome) {
     const closed = game?.round.phase === 'closed'
     body = (
       <div className="flex flex-col justify-center pt-16 text-center">
@@ -280,7 +282,6 @@ export default function Meeting({ onClose }) {
       <Hub
         game={game}
         deck={deck}
-        vocab={vocab}
         chosen={chosen}
         history={history}
         busy={busy}
@@ -288,6 +289,7 @@ export default function Meeting({ onClose }) {
         resolveBar={resolveBar}
         onDraw={openDraw}
         onOpen={() => setView('challenge')}
+        onRules={() => setView('rules')}
         onTip={(t) => {
           setTargetId(t.id)
           setError('')
@@ -370,47 +372,8 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
   )
 }
 
-/** Die Spielregeln, aufklappbar. Die Zahlen kommen vom Server, damit Text und Regeln zusammenpassen. */
-function Rules({ game, vocab }) {
-  const rules = { ...RULES, ...game.rules }
-  return (
-    <details className="group rounded-3xl bg-surface p-5 shadow-card">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
-        Spielregeln
-        <Icon name="arrow" size={18} className="rotate-90 text-ink-3 transition-transform group-open:-rotate-90" />
-      </summary>
-      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-2">
-        <li>
-          Jede Woche läuft <strong>eine Runde</strong>, von Freitag {rules.weekEnd.hour} Uhr bis zum nächsten Freitag {rules.weekEnd.hour} Uhr. Das Meeting ist am {describeMeetingTime(game.meeting)}.
-        </li>
-        <li>
-          Wer mitspielt, zieht drei Wörter und darf <strong>einmal neu ziehen</strong>. Die Auswahl bleibt {rules.drawMinutes} Minuten reserviert; wer keins nimmt, kann an dem Tag nicht noch einmal ziehen.
-        </li>
-        <li>
-          <strong>Ein Wort je Runde</strong>, und festgelegt ist festgelegt. Jedes Wort gibt es in einer Runde nur einmal.
-        </li>
-        <li>
-          Bring dein Wort im Meeting unauffällig unter und hak danach ab. „Untergebracht“ geht erst ab Meeting-Beginn und ist Ehrensache: {points(game.points.placed)}.
-        </li>
-        <li>
-          Das <strong>erste „Untergebracht“</strong> sperrt das Ziehen – wer bis dahin kein Wort hat, spielt in dieser Runde nicht mit – und startet {rules.tipMinutes} Minuten Countdown.
-        </li>
-        <li>
-          Getippt wird, sobald jemand ein Wort hat; der Tipp lässt sich bis zum Schluss ändern. <strong>Jeder richtige Tipp: {points(game.points.spotted)}.</strong> Tippen darf auch, wer kein Wort hat.
-        </li>
-        <li>
-          Schluss ist nach dem Countdown, spätestens Freitag {rules.weekEnd.hour} Uhr – oder sofort, wenn alle Mitspieler abgehakt und getippt haben. Wer dann nicht abgehakt hat, hat nicht geschafft. Erst jetzt werden Wörter, Tipps und Punkte sichtbar.
-        </li>
-      </ol>
-      <p className="mt-3 text-xs text-ink-3">
-        Wörter im Spiel: {describePool(game.filter, vocab)} · derbe Wörter nie. Wortpool und Meeting-Termin legt der Besitzer der App fest.
-      </p>
-    </details>
-  )
-}
-
 /** Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
-function Hub({ game, deck, vocab, chosen, history, busy, now, resolveBar, onDraw, onOpen, onTip }) {
+function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpen, onTip, onRules }) {
   const [scope, setScope] = useState('month') // month | total
   const others = game.players.length > 1
   const stats = meetingStats(history)
@@ -592,7 +555,13 @@ function Hub({ game, deck, vocab, chosen, history, busy, now, resolveBar, onDraw
         </section>
       ))}
 
-      <Rules game={game} vocab={vocab} />
+      <button type="button" onClick={onRules} className="flex w-full items-center justify-between gap-3 rounded-3xl bg-surface p-5 text-left shadow-card active:opacity-80">
+        <span>
+          <span className="block text-sm font-semibold">Spielregeln</span>
+          <span className="block text-sm text-ink-3">Alles zum Ablauf, in einfachen Worten.</span>
+        </span>
+        <Icon name="arrow" size={18} className="shrink-0 text-ink-3" />
+      </button>
     </div>
   )
 }

@@ -113,7 +113,7 @@ Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf.
 
 Startseite und Meeting-Übersicht zeigen den Stand der Runde als kleine Hinweise („Olli hat ein Wort“, „Olli hat abgehakt“, „Noch 42 Min. bis zur Auflösung“, „Ein Tipp fehlt noch“). Die offene Meeting-Übersicht holt den Stand alle 20 Sekunden neu.
 
-Die Regeln stehen in der App aufklappbar unter **Spielregeln** in der Meeting-Übersicht; die Zahlen (`RULES`) in `src/lib/meeting.js`, die Punktwerte (`POINTS`) in `api/_lib/game.js`, die Wochenrechnung in `api/_lib/rounds.js` (Zeitzone Europe/Berlin). Gezogen wird auf dem Server, damit die Regeln für alle gelten.
+Alle Regeln stehen in der App auf einer eigenen Seite in einfachen Worten: **Spielregeln** in der Meeting-Übersicht bzw. „So wird gespielt“ auf der Startseite (`src/screens/MeetingRules.jsx`); die Zahlen (`RULES`) in `src/lib/meeting.js`, die Punktwerte (`POINTS`) in `api/_lib/game.js`, die Wochenrechnung in `api/_lib/rounds.js` (Zeitzone Europe/Berlin). Gezogen wird auf dem Server, damit die Regeln für alle gelten.
 
 **Wortpool und Termin (nur Besitzer):** Unter **Einstellungen → Meeting-Spiel · Wortpool und Termin** legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen) und wann das Meeting ist (Wochentag und Uhrzeit). Beides gilt für alle Mitspieler und steht im Blatt „Einstellungen“ unter `meeting_filter` und `meeting_termin`. Derbe, abwertende und sexuelle Wörter werden nie gezogen; schon untergebrachte (im ganzen Team) seltener.
 

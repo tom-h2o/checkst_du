@@ -44,7 +44,7 @@ function Tile({ label, value, unit, icon }) {
   )
 }
 
-function MeetingTeaser({ onStart }) {
+function MeetingTeaser({ onStart, onRules }) {
   // Ein gespeicherter Stand aus einer aelteren App-Version kennt noch keine Runden.
   const game = useStore((s) => (s.game?.round ? s.game : null))
   const round = game?.round
@@ -86,8 +86,11 @@ function MeetingTeaser({ onStart }) {
       <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={onStart}>
         <Icon name="chat" size={18} /> {label}
       </Button>
+      <button type="button" onClick={onRules} className="mt-3 block text-sm font-medium text-accent">
+        So wird gespielt – alle Regeln
+      </button>
       {others && me && (
-        <p className="mt-3 text-sm text-ink-3">
+        <p className="mt-1 text-sm text-ink-3">
           Platz {rankOf(game.board, me)} von {game.board.length} · {me.month} {me.month === 1 ? 'Punkt' : 'Punkte'} im {monthName(game.month)}
         </p>
       )}
@@ -206,7 +209,7 @@ export default function Home({ onStart, onNavigate }) {
       </div>
 
       {deck.meetingMode && data.vocab.length > 0 && (
-        <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} />
+        <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} onRules={() => onStart({ kind: 'meeting', view: 'rules' })} />
       )}
 
       {deck.randomMode && data.vocab.length > 0 && (
