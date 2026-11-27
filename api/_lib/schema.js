@@ -1,5 +1,6 @@
-// Aufbau des Google Sheets: Wortliste, Nutzer, Lernstand je Nutzer und die
-// Blaetter des Meeting-Spiels.
+// Aufbau des Google Sheets: Wortliste, Nutzer, Lernstand aller Nutzer und die
+// Blaetter des Meeting-Spiels. Aeltere Sheets werden hier auf den Stand gebracht.
+import { usersFromRows } from './users.js'
 import { AEHNLICH_ZU, JUGENDWOERTER, NEU_IN_V2 } from './jugendwoerter.js'
 
 /** Die Blaetter des Sheets. Die App legt fehlende selbst an (ensureSchema). */
@@ -11,47 +12,51 @@ export const TABS = {
       'Beispielsatz_Standarddeutsch', 'Thema', 'Jahr', 'Hinweis', 'Aehnlich',
     ],
   },
-  // Lernstand je Karte und Richtung (W-B, B-W). Die Spalten hinter
-  // Fehlerzaehler braucht die App fuer Modus und Statistik.
+  // Lernstand je Karte und Richtung (W-B, B-W), fuer alle Nutzer in einem
+  // Blatt: Die letzte Spalte nennt, wem die Zeile gehoert.
   lernstand: {
     title: 'Lernstand',
     header: [
       'Karten_ID', 'Richtung', 'Intervall', 'Easiness_Faktor', 'Wiederholungen',
       'Naechste_Faelligkeit', 'Letzte_Antwort', 'Fehlerzaehler',
-      'Modus', 'Abfragen_gesamt', 'Richtig_gesamt', 'Aktualisiert', 'Wort',
+      'Modus', 'Abfragen_gesamt', 'Richtig_gesamt', 'Aktualisiert', 'Wort', 'Nutzer',
     ],
   },
-  verlauf: { title: 'Verlauf', header: ['Datum', 'Abfragen', 'Richtig', 'Neue_Karten'] },
-  // Erinnerung, Push-Abos und Wortpool des Meeting-Spiels
+  verlauf: { title: 'Verlauf', header: ['Datum', 'Abfragen', 'Richtig', 'Neue_Karten', 'Nutzer'] },
+  // Erinnerung, Push-Abos, Wortpool und Meeting-Termin des Spiels
   einstellungen: { title: 'Einstellungen', header: ['Schluessel', 'Wert'] },
   // Wer die App benutzen darf. Die Zeile mit dem Code OWNER_CODE steht fuer
   // die Person, die sich mit dem App-Passwort anmeldet.
   nutzer: { title: 'Nutzer', header: ['Name', 'Zugangscode'] },
-  // Meeting-Spiel: wer welches Wort unterbringen will. Optionen sind die
-  // gezogenen Wort-IDs (mit Komma getrennt), Neu_gezogen zaehlt das Neuziehen.
+  // Meeting-Spiel: eine Zeile je Wochenrunde (zum Nachlesen; die App rechnet
+  // den Stand aus Challenges und Tipps) ...
+  runden: {
+    title: 'Runden',
+    header: ['Runde', 'Beginn', 'Meeting', 'Ende', 'Status', 'Erstes_Untergebracht', 'Geschlossen', 'Mitspieler'],
+  },
+  // ... wer in welcher Runde welches Wort unterbringen will. Optionen sind die
+  // gezogenen Wort-IDs (mit Komma getrennt), Neu_gezogen zaehlt das Neuziehen ...
   challenges: {
     title: 'Challenges',
-    header: ['ID', 'Nutzer', 'Wort_ID', 'Wort', 'Status', 'Gestartet', 'Erledigt', 'Optionen', 'Neu_gezogen'],
+    header: ['ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Status', 'Gestartet', 'Erledigt', 'Optionen', 'Neu_gezogen'],
   },
-  // ... und wer bei wem welches Wort erkannt haben will.
-  tipps: { title: 'Tipps', header: ['Challenge_ID', 'Nutzer', 'Wort_ID', 'Wort', 'Zeit'] },
+  // ... und wer bei wem auf welches Wort tippt.
+  tipps: { title: 'Tipps', header: ['Challenge_ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Zeit'] },
 }
 
 /** Platzhalter im Blatt "Nutzer" fuer den Zugang mit dem App-Passwort. */
 export const OWNER_CODE = 'APP-PASSWORT'
 
+/** Spalte "Nutzer" (0-basiert) in den Blaettern, die sich alle teilen. */
+export const USER_COLUMN = { lernstand: TABS.lernstand.header.length - 1, verlauf: TABS.verlauf.header.length - 1 }
+
 /**
- * Die Blaetter eines Nutzers: Lernstand und Verlauf hat jeder fuer sich, alles
- * andere ist gemeinsam. Der Besitzer behaelt die Blaetter ohne Namenszusatz.
- * @param {{ name: string, owner: boolean } | null | undefined} user
+ * Gehoert eine Zeile aus Lernstand/Verlauf diesem Nutzer? Zeilen ohne Namen
+ * stammen aus der Zeit vor den Mitspielern und gehoeren dem Besitzer.
  */
-export function userTabs(tabs, user) {
-  if (!user || user.owner || !user.name) return tabs
-  return {
-    ...tabs,
-    lernstand: { ...tabs.lernstand, title: `${tabs.lernstand.title} ${user.name}` },
-    verlauf: { ...tabs.verlauf, title: `${tabs.verlauf.title} ${user.name}` },
-  }
+export function ownsRow(row, column, user) {
+  const name = String(row[column] ?? '').trim()
+  return name ? name === user.name : Boolean(user.owner)
 }
 
 /**
@@ -63,7 +68,6 @@ async function upgradeJugendwoerter(store) {
   const tab = TABS.woerter
   const column = tab.header.length // "Aehnlich" ist die letzte Spalte
   const [rows] = await store.read([{ tab: tab.title, range: `A1:${lastCol(tab)}` }])
-  if (String(rows[0]?.[column - 1] ?? '').trim() === tab.header[column - 1]) return []
 
   const pad = (row) => Array.from({ length: column - 1 }, (_, i) => row[i] ?? '')
   const updates = [{ tab: tab.title, row: 1, values: [tab.header] }]
@@ -82,10 +86,75 @@ async function upgradeJugendwoerter(store) {
   return [`${tab.title}: Spalte Aehnlich, ${fresh.length} neue Wörter`]
 }
 
-const lastCol = (tab) => String.fromCharCode(64 + tab.header.length)
+const colLetter = (n) => String.fromCharCode(64 + n)
+const lastCol = (tab) => colLetter(tab.header.length)
 
 /** Bereich aller Datenzeilen eines Blatts, z. B. "A2:I". */
 export const dataRange = (tab) => `A2:${lastCol(tab)}`
+
+const cell = (row, i) => String(row?.[i] ?? '').trim()
+const filled = (row) => row.some((v) => String(v ?? '').trim() !== '')
+const padded = (row, width) => Array.from({ length: width }, (_, i) => row[i] ?? '')
+
+/**
+ * Frueher hatte jede eingeladene Person eigene Blaetter ("Lernstand Anna",
+ * "Verlauf Anna"). Sie wandern in die gemeinsamen Blaetter, mit dem Namen in
+ * der Spalte "Nutzer"; die alten Blaetter werden danach entfernt. Die Zeilen
+ * des Besitzers bekommen seinen Namen.
+ */
+async function mergeUserTabs(store, existing, headers) {
+  const changed = []
+  let owner = null
+  for (const key of ['lernstand', 'verlauf']) {
+    const tab = TABS[key]
+    const width = USER_COLUMN[key]
+    const old = existing.filter((t) => t.title.startsWith(`${tab.title} `))
+    const labelled = cell(headers.get(tab.title), width) === tab.header[width]
+    if (labelled && old.length === 0) continue
+
+    if (!labelled) {
+      if (!owner) {
+        const [users] = await store.read([{ tab: TABS.nutzer.title, range: 'A2:B' }])
+        owner = usersFromRows(users)[0].name
+      }
+      const [rows] = await store.read([{ tab: tab.title, range: dataRange(tab) }])
+      const named = rows.map((r) => (filled(r) ? [...padded(r, width), cell(r, width) || owner] : padded([], width + 1)))
+      await store.write([{ tab: tab.title, row: 1, values: [tab.header, ...named] }])
+      changed.push(`${tab.title}: Spalte Nutzer`)
+    }
+    for (const t of old) {
+      const name = t.title.slice(tab.title.length + 1).trim()
+      const [rows] = await store.read([{ tab: t.title, range: `A2:${colLetter(width)}` }])
+      await store.append(tab.title, rows.filter(filled).map((r) => [...padded(r, width), name]))
+      await store.deleteTabs([t.id])
+      changed.push(`${t.title} → ${tab.title}`)
+    }
+  }
+  return changed
+}
+
+/**
+ * Das Meeting-Spiel laeuft seit dieser Version in Wochenrunden, die Blaetter
+ * "Challenges" und "Tipps" haben dafuer die Spalte "Runde". Zeilen aus der
+ * Zeit davor passen nicht mehr und werden geleert - die Rangliste beginnt neu.
+ */
+async function upgradeGame(store, headers) {
+  const old = [TABS.challenges, TABS.tipps].filter((t) => headers.has(t.title) && cell(headers.get(t.title), 1) !== t.header[1])
+  if (old.length === 0) return []
+  await store.clear([TABS.challenges, TABS.tipps].map((t) => ({ tab: t.title, range: 'A2:Z' })))
+  await store.write([TABS.challenges, TABS.tipps].map((t) => ({ tab: t.title, row: 1, values: [t.header] })))
+  return ['Meeting-Spiel: Wochenrunden (Challenges und Tipps geleert)']
+}
+
+/** Das leere Startblatt eines neuen Google Sheets raeumt die App weg. */
+const DEFAULT_TABS = ['Sheet1', 'Tabelle1']
+
+async function dropEmptyDefaultTab(store, existing) {
+  const tab = existing.find((t) => DEFAULT_TABS.includes(t.title))
+  if (!tab) return
+  const [rows] = await store.read([{ tab: tab.title, range: 'A1:Z' }])
+  if (!rows.some(filled)) await store.deleteTabs([tab.id])
+}
 
 /** Startinhalte fuer neu angelegte Blaetter. */
 const SEED = new Map([
@@ -94,29 +163,37 @@ const SEED = new Map([
 ])
 
 /**
- * Legt fehlende Blaetter an und fuellt sie mit Startinhalten; ein Blatt
- * "Jugendwoerter" aus der ersten Version wird auf den Stand gebracht.
- * Mit einem Nutzer werden auch dessen eigene Blaetter (Lernstand, Verlauf) angelegt.
- * Gibt die Titel der neu angelegten bzw. geaenderten Blaetter zurueck.
+ * Legt fehlende Blaetter an, fuellt sie mit Startinhalten und bringt Blaetter
+ * aus aelteren Versionen auf den Stand (Jugendwoerter, gemeinsamer Lernstand,
+ * Wochenrunden). Gibt zurueck, was neu angelegt bzw. geaendert wurde.
  */
-export async function ensureSchema(store, user = null) {
-  const titles = new Set((await store.tabs()).map((t) => t.title))
+export async function ensureSchema(store) {
+  const existing = await store.tabs()
+  const titles = new Set(existing.map((t) => t.title))
   const changed = []
 
-  const mine = userTabs(TABS, user)
-  const missing = [...Object.values(TABS), mine.lernstand, mine.verlauf].filter(
-    (t, i, all) => !titles.has(t.title) && all.findIndex((x) => x.title === t.title) === i,
-  )
-  // Ein schon vorhandenes Blatt aus einer aelteren Version auf den Stand bringen.
-  if (!missing.includes(TABS.woerter)) changed.push(...(await upgradeJugendwoerter(store)))
-  if (missing.length === 0) return changed
-
-  await store.addTabs(missing.map((t) => t.title))
-  const writes = missing.map((t) => ({ tab: t.title, row: 1, values: [t.header] }))
-  for (const tab of missing) {
-    if (SEED.has(tab)) writes.push({ tab: tab.title, row: 2, values: SEED.get(tab) })
+  const missing = Object.values(TABS).filter((t) => !titles.has(t.title))
+  if (missing.length > 0) {
+    await store.addTabs(missing.map((t) => t.title))
+    const writes = missing.map((t) => ({ tab: t.title, row: 1, values: [t.header] }))
+    for (const tab of missing) {
+      if (SEED.has(tab)) writes.push({ tab: tab.title, row: 2, values: SEED.get(tab) })
+    }
+    await store.write(writes)
+    changed.push(...missing.map((t) => t.title))
   }
-  await store.write(writes)
-  changed.push(...missing.map((t) => t.title))
+
+  // Schon vorhandene Blaetter: an der Kopfzeile ist zu sehen, von welchem Stand sie sind.
+  const present = Object.values(TABS).filter((t) => !missing.includes(t))
+  const rows = present.length === 0 ? [] : await store.read(present.map((t) => ({ tab: t.title, range: 'A1:Z1' })))
+  const headers = new Map([...missing.map((t) => [t.title, t.header]), ...present.map((t, i) => [t.title, rows[i][0] ?? []])])
+
+  const woerter = TABS.woerter
+  if (headers.has(woerter.title) && cell(headers.get(woerter.title), woerter.header.length - 1) !== woerter.header.at(-1)) {
+    changed.push(...(await upgradeJugendwoerter(store)))
+  }
+  changed.push(...(await mergeUserTabs(store, existing, headers)))
+  changed.push(...(await upgradeGame(store, headers)))
+  await dropEmptyDefaultTab(store, existing)
   return changed
 }

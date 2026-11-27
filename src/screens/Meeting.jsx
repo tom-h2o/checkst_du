@@ -5,7 +5,7 @@ import { formatDay } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
 import { DEFAULT_FILTER, describeFilter } from '../lib/filters.js'
 import { normalize } from '../lib/grade.js'
-import { RULES, meetingPool, meetingStats, monthName, rankOf } from '../lib/meeting.js'
+import { RULES, describeMeetingTime, meetingPool, meetingStats, minutesLeft, monthName, rankOf, roundBadges } from '../lib/meeting.js'
 import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
@@ -13,33 +13,40 @@ import WordTags from '../components/WordTags.jsx'
 
 const points = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`
 const message = (err) => (err.code === 'offline' ? 'Dafür brauchst du eine Internetverbindung.' : err.message)
-const clock = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+// Uhrzeiten des Spiels gelten in der Zeitzone des Teams, egal wo das Geraet steht.
+const TZ = 'Europe/Berlin'
+const clock = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ })
+const weekdayClock = (iso) => `${new Date(iso).toLocaleDateString('de-DE', { weekday: 'long', timeZone: TZ })}, ${clock(iso)} Uhr`
 
 /** Kurzbeschreibung des gemeinsamen Wortpools, z. B. "Nur Jugendwörter des Jahres". */
 const describePool = (filter, vocab) => describeFilter({ ...DEFAULT_FILTER, ...filter }, vocab) || 'Alle Wörter'
 
+// So oft holt die offene Meeting-Ansicht den Stand neu: Im Meeting sollen alle
+// sehen, wer abgehakt hat und wie lange noch getippt werden kann.
+const POLL_MS = 20_000
+
 /**
- * Meeting-Spiel: drei Woerter ziehen, eins waehlen, im Meeting unterbringen
- * und danach abhaken. Die Kollegen tippen, welches Wort es war. Den Stand
- * haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle dieselbe
- * Rangliste sehen. Im Team laeuft immer nur eine Challenge, und gezogen wird
- * auf dem Server aus dem gemeinsamen Wortpool.
+ * Meeting-Spiel in Wochenrunden: drei Woerter ziehen, eins waehlen, im Meeting
+ * unterbringen und abhaken. Die Kollegen tippen, welches Wort es war. Den
+ * Stand haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle
+ * dieselbe Runde und dieselbe Rangliste sehen.
  */
 export default function Meeting({ onClose }) {
   const [deck] = useState(() => deckOf(getState().deck))
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
   const game = useStore((s) => s.game)
-  const owner = useStore((s) => s.me.owner)
 
   const [view, setView] = useState('hub') // hub | draw | challenge | tip | outcome
-  const [target, setTarget] = useState(null) // Challenge eines Kollegen, auf die getippt wird
+  const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
   const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
   const [confirmPass, setConfirmPass] = useState(false)
+  const [confirmResolve, setConfirmResolve] = useState(null) // true = untergebracht, false = nicht geschafft
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [now, setNow] = useState(() => Date.now())
 
   const byId = useMemo(() => new Map(vocab.map((w) => [w.id, w])), [vocab])
   // Fuers Tippen: derselbe Wortpool, aus dem gezogen wird
@@ -50,6 +57,12 @@ export default function Meeting({ onClose }) {
       setLoading(false)
       if (!ok) setError('Der Spielstand ließ sich nicht laden. Bist du online?')
     })
+    // Solange die Ansicht offen und sichtbar ist, den Stand regelmaessig neu holen.
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      if (document.visibilityState === 'visible') loadGame()
+    }, POLL_MS)
+    return () => clearInterval(timer)
   }, [])
 
   /** Fuehrt einen Zug aus; bei einem Fehler bleibt die Ansicht stehen und zeigt ihn. */
@@ -59,6 +72,7 @@ export default function Meeting({ onClose }) {
     setError('')
     try {
       await gameAction(body)
+      setNow(Date.now())
       then?.()
     } catch (err) {
       setError(message(err))
@@ -69,14 +83,17 @@ export default function Meeting({ onClose }) {
 
   const history = game?.history ?? []
   const mine = game?.mine ?? null
-  const chosen = mine ? (byId.get(mine.wordId) ?? { id: mine.wordId, term: mine.word, meaning: '' }) : null
+  const chosen = mine ? { ...(byId.get(mine.wordId) ?? { id: mine.wordId, term: mine.word, meaning: '' }), status: mine.status } : null
   const draw = game?.draw ?? null
   const options = (draw?.options ?? []).map((id) => byId.get(id)).filter(Boolean)
+  const target = game?.targets.find((t) => t.id === targetId) ?? null
+  const canSay = Boolean(game?.round.canSay)
 
   const back = () => {
     setError('')
     setPicked(null)
     setConfirmPass(false)
+    setConfirmResolve(null)
     setView('hub')
   }
 
@@ -103,13 +120,25 @@ export default function Meeting({ onClose }) {
 
   const resolve = (said) => {
     const term = mine.word
+    setConfirmResolve(null)
     act({ action: 'resolve', said }, () => {
       setOutcome({ term, done: said })
       setView('outcome')
     })
   }
 
-  const release = () => act({ action: 'release' })
+  /** Abhaken laesst sich nicht zuruecknehmen: erst nachfragen. */
+  const resolveBar = chosen?.status === 'open' && (
+    <ResolveBar
+      game={game}
+      word={chosen}
+      canSay={canSay}
+      busy={busy}
+      confirm={confirmResolve}
+      onAsk={setConfirmResolve}
+      onResolve={resolve}
+    />
+  )
 
   let title = 'Meeting-Challenge'
   let body
@@ -117,22 +146,21 @@ export default function Meeting({ onClose }) {
   let onBack = null
 
   if (view === 'outcome' && outcome) {
-    const stats = meetingStats(history)
-    const others = (game?.players.length ?? 1) > 1
+    const closed = game?.round.phase === 'closed'
     body = (
       <div className="flex flex-col justify-center pt-16 text-center">
         <p className="font-serif text-4xl font-semibold tracking-tight">{outcome.done ? 'Stark!' : 'Nächstes Mal'}</p>
         <p className="mt-3 text-lg text-ink-2">
           {outcome.done ? `„${outcome.term}“ ist im Meeting gefallen.` : `„${outcome.term}“ hat diesmal nicht gepasst.`}
         </p>
-        {outcome.done && others && <p className="mt-2 font-medium text-accent">+{points(game.points.placed)}</p>}
-        {outcome.done && others && (game.waiting ?? []).length > 0 && (
-          <p className="mt-6 text-sm text-ink-3">Das Wort bleibt geheim, bis alle getippt haben – spätestens bis morgen.</p>
+        {!closed && (
+          <p className="mt-6 text-sm text-ink-3">
+            Dein Wort bleibt geheim, bis die Runde schließt
+            {game?.round.tipUntil ? ` – spätestens um ${clock(game.round.tipUntil)} Uhr` : ''}.
+            {outcome.done ? ` Dann gibt es ${points(game.points.placed)}.` : ''}
+          </p>
         )}
-        <p className="mt-8 text-sm text-ink-3">
-          {stats.done} von {stats.tried} {stats.tried === 1 ? 'Challenge' : 'Challenges'} geschafft
-          {stats.streak > 1 ? ` · ${stats.streak} in Folge` : ''}
-        </p>
+        {closed && <p className="mt-6 text-sm text-ink-3">Damit ist die Runde aufgelöst – schau in die Übersicht.</p>}
       </div>
     )
     footer = <Button className="w-full" onClick={back}>Zur Übersicht</Button>
@@ -151,17 +179,7 @@ export default function Meeting({ onClose }) {
   } else if (view === 'challenge' && chosen) {
     onBack = back
     body = <Challenge word={chosen} deck={deck} claudeOn={claudeOn} />
-    footer = (
-      <div className="space-y-2">
-        <p className="text-center text-sm text-ink-3">Nach dem Meeting:</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => resolve(false)}>Nicht geschafft</Button>
-          <Button className="flex-1" disabled={busy} onClick={() => resolve(true)}>
-            <Icon name="check" size={18} /> Untergebracht
-          </Button>
-        </div>
-      </div>
-    )
+    footer = resolveBar || null
   } else if (view === 'draw' && draw) {
     onBack = back
     body = (
@@ -246,7 +264,12 @@ export default function Meeting({ onClose }) {
     onBack = back
     body = <p className="px-2 pt-10 text-center text-ink-2">Diese Auswahl gilt nicht mehr.</p>
     footer = <Button className="w-full" onClick={back}>Zur Übersicht</Button>
-  } else if (!game) {
+  } else if (view !== 'hub') {
+    // Die Runde hat inzwischen geschlossen (z. B. waehrend des Tippens).
+    onBack = back
+    body = <p className="px-2 pt-10 text-center text-ink-2">Das geht gerade nicht mehr – der Stand hat sich geändert.</p>
+    footer = <Button className="w-full" onClick={back}>Zur Übersicht</Button>
+  } else if (!game?.round) {
     body = loading ? (
       <div className="flex justify-center pt-24 text-ink-3"><Spinner size={28} /></div>
     ) : (
@@ -261,13 +284,12 @@ export default function Meeting({ onClose }) {
         chosen={chosen}
         history={history}
         busy={busy}
-        owner={owner}
+        now={now}
+        resolveBar={resolveBar}
         onDraw={openDraw}
         onOpen={() => setView('challenge')}
-        onResolve={resolve}
-        onRelease={release}
         onTip={(t) => {
-          setTarget(t)
+          setTargetId(t.id)
           setError('')
           setView('tip')
         }}
@@ -301,10 +323,56 @@ export default function Meeting({ onClose }) {
   )
 }
 
+/**
+ * Eigenes Wort abhaken. "Untergebracht" geht erst ab Meeting-Beginn; beides
+ * laesst sich nicht zuruecknehmen und wird deshalb bestaetigt.
+ */
+function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
+  const first = game.round.phase === 'pick'
+  if (confirm !== null) {
+    return (
+      <div className="rounded-2xl bg-accent-soft p-4">
+        <p className="text-sm">
+          {confirm ? (
+            <>
+              <span className="font-serif text-base font-semibold" lang="de">„{word.term}“</span> ist im Meeting gefallen?{' '}
+              {first
+                ? `Du bist die erste Person: Danach kann niemand mehr ein Wort ziehen, und die Runde schließt nach ${game.rules.tipMinutes} Minuten.`
+                : 'Das lässt sich nicht zurücknehmen.'}
+            </>
+          ) : (
+            <>
+              <span className="font-serif text-base font-semibold" lang="de">„{word.term}“</span> als nicht geschafft abhaken? Das lässt sich nicht zurücknehmen.
+            </>
+          )}
+        </p>
+        <div className="mt-3 flex gap-2">
+          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => onAsk(null)}>Doch nicht</Button>
+          <Button className="flex-1" disabled={busy} onClick={() => onResolve(confirm)}>
+            {busy ? <Spinner /> : confirm ? 'Ja, untergebracht' : 'Ja, nicht geschafft'}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => onAsk(false)}>Nicht geschafft</Button>
+        <Button className="flex-1" disabled={busy || !canSay} onClick={() => onAsk(true)}>
+          <Icon name="check" size={18} /> Untergebracht
+        </Button>
+      </div>
+      {!canSay && (
+        <p className="text-center text-xs text-ink-3">„Untergebracht“ geht ab Meeting-Beginn ({weekdayClock(game.round.meetingAt)}).</p>
+      )}
+    </div>
+  )
+}
+
 /** Die Spielregeln, aufklappbar. Die Zahlen kommen vom Server, damit Text und Regeln zusammenpassen. */
 function Rules({ game, vocab }) {
-  const rules = game.rules ?? RULES
-  const others = game.players.length > 1
+  const rules = { ...RULES, ...game.rules }
   return (
     <details className="group rounded-3xl bg-surface p-5 shadow-card">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
@@ -312,90 +380,93 @@ function Rules({ game, vocab }) {
         <Icon name="arrow" size={18} className="rotate-90 text-ink-3 transition-transform group-open:-rotate-90" />
       </summary>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-2">
-        <li>Im Team läuft immer nur <strong>eine Challenge</strong>. Wer zieht, ist dran – die anderen warten, bis abgehakt ist.</li>
         <li>
-          Du ziehst drei Wörter und darfst <strong>einmal neu ziehen</strong>. Die ersten drei sind dann weg. Die Auswahl bleibt {rules.drawMinutes} Minuten für dich reserviert.
+          Jede Woche läuft <strong>eine Runde</strong>, von Freitag {rules.weekEnd.hour} Uhr bis zum nächsten Freitag {rules.weekEnd.hour} Uhr. Das Meeting ist am {describeMeetingTime(game.meeting)}.
         </li>
-        <li>Hast du ein Wort festgelegt, lässt es sich <strong>nicht mehr wechseln</strong>. Nimmst du keins, kannst du an dem Tag nicht noch einmal ziehen.</li>
         <li>
-          Bring das Wort im nächsten Meeting unauffällig unter und hak danach ab.
-          {others ? ` Untergebracht: ${points(game.points.placed)}.` : ''} Nach {rules.openDays} Tagen ohne Abhaken gilt es als nicht geschafft.
+          Wer mitspielt, zieht drei Wörter und darf <strong>einmal neu ziehen</strong>. Die Auswahl bleibt {rules.drawMinutes} Minuten reserviert; wer keins nimmt, kann an dem Tag nicht noch einmal ziehen.
         </li>
-        {others && (
-          <li>
-            Die anderen tippen, welches Wort es war – ein Tipp, nicht änderbar. Wer es als Erste:r richtig hat, bekommt {points(game.points.spotted)}. Aufgelöst wird, wenn alle getippt haben, spätestens am nächsten Tag.
-          </li>
-        )}
+        <li>
+          <strong>Ein Wort je Runde</strong>, und festgelegt ist festgelegt. Jedes Wort gibt es in einer Runde nur einmal.
+        </li>
+        <li>
+          Bring dein Wort im Meeting unauffällig unter und hak danach ab. „Untergebracht“ geht erst ab Meeting-Beginn und ist Ehrensache: {points(game.points.placed)}.
+        </li>
+        <li>
+          Das <strong>erste „Untergebracht“</strong> sperrt das Ziehen – wer bis dahin kein Wort hat, spielt in dieser Runde nicht mit – und startet {rules.tipMinutes} Minuten Countdown.
+        </li>
+        <li>
+          Getippt wird, sobald jemand ein Wort hat; der Tipp lässt sich bis zum Schluss ändern. <strong>Jeder richtige Tipp: {points(game.points.spotted)}.</strong> Tippen darf auch, wer kein Wort hat.
+        </li>
+        <li>
+          Schluss ist nach dem Countdown, spätestens Freitag {rules.weekEnd.hour} Uhr – oder sofort, wenn alle Mitspieler abgehakt und getippt haben. Wer dann nicht abgehakt hat, hat nicht geschafft. Erst jetzt werden Wörter, Tipps und Punkte sichtbar.
+        </li>
       </ol>
       <p className="mt-3 text-xs text-ink-3">
-        Wörter im Spiel: {describePool(game.filter, vocab)} · derbe Wörter nie. Den Wortpool legt der Besitzer der App fest, er gilt für alle.
+        Wörter im Spiel: {describePool(game.filter, vocab)} · derbe Wörter nie. Wortpool und Meeting-Termin legt der Besitzer der App fest.
       </p>
     </details>
   )
 }
 
-/** Uebersicht: laufende Challenge, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
-function Hub({ game, deck, vocab, chosen, history, busy, owner, onDraw, onOpen, onResolve, onRelease, onTip }) {
+/** Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
+function Hub({ game, deck, vocab, chosen, history, busy, now, resolveBar, onDraw, onOpen, onTip }) {
   const [scope, setScope] = useState('month') // month | total
-  const [confirmRelease, setConfirmRelease] = useState(false)
   const others = game.players.length > 1
   const stats = meetingStats(history)
   const board = [...game.board].sort((a, b) => b[scope] - a[scope] || b.total - a.total || a.name.localeCompare(b.name, 'de'))
-  // Eigene Challenge geht vor: Aus der Zeit vor der Teamregel koennen noch mehrere laufen.
-  const active = game.active
-  const someoneElse = active && !active.mine && !chosen && !game.draw ? active : null
+  const { round } = game
+  const badges = roundBadges(game, now)
 
   return (
     <div className="space-y-4 pb-4">
       <section className="rounded-3xl bg-surface p-6 shadow-card">
-        <p className="text-xs font-medium text-ink-3">{someoneElse ? 'Gerade dran' : 'Deine Challenge'}</p>
-        {someoneElse ? (
-          <>
-            <p className="mt-2 font-serif text-3xl font-semibold tracking-tight">{someoneElse.player}</p>
-            <p className="mt-1 text-ink-2">
-              {someoneElse.status === 'drawn'
-                ? 'sucht sich gerade ein Wort aus.'
-                : `hat seit ${formatDay(someoneElse.since)} ein Wort. Achte im nächsten Meeting darauf!`}
-            </p>
-            <p className="mt-3 text-sm text-ink-3">Im Team läuft immer nur eine Challenge. Sobald sie abgehakt ist, kann wieder jemand ziehen.</p>
-            {owner && (
-              confirmRelease ? (
-                <div className="mt-4 rounded-2xl bg-raised p-4">
-                  <p className="text-sm text-ink-2">
-                    Die Challenge von {someoneElse.player} beenden? {someoneElse.status === 'open' ? 'Sie zählt dann als nicht geschafft.' : 'Die Auswahl verfällt.'}
-                  </p>
-                  <div className="mt-3 flex gap-2">
-                    <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setConfirmRelease(false)}>Abbrechen</Button>
-                    <Button className="flex-1" disabled={busy} onClick={() => { setConfirmRelease(false); onRelease() }}>Beenden</Button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setConfirmRelease(true)} className="mt-3 text-sm font-medium text-ink-3 underline">
-                  Als Besitzer beenden
-                </button>
-              )
-            )}
-          </>
+        <p className="text-xs font-medium text-ink-3">
+          {round.phase === 'closed' ? 'Runde beendet' : `Runde bis ${formatDay(round.id)} · Meeting ${weekdayClock(round.meetingAt)}`}
+        </p>
+        {badges.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            {badges.map((b) => (
+              <li key={b.key} className={`rounded-full px-3 py-1 text-xs font-medium ${b.strong ? 'bg-accent text-accent-ink' : 'bg-accent-soft text-ink'}`}>
+                {b.text}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {round.phase === 'closed' ? (
+          <p className="mt-4 text-ink-2">
+            Diese Runde ist aufgelöst. Die nächste beginnt am {weekdayClock(round.end)} – dann kann wieder gezogen werden.
+          </p>
         ) : chosen ? (
           <>
-            <p className="mt-2 font-serif text-4xl font-semibold tracking-tight break-words" lang="de">{chosen.term}</p>
+            <p className="mt-4 text-xs font-medium text-ink-3">Dein Wort</p>
+            <p className="mt-1 font-serif text-4xl font-semibold tracking-tight break-words" lang="de">{chosen.term}</p>
             {chosen.meaning && <p className="mt-1 text-ink-2">{chosen.meaning}</p>}
             <WordTags word={chosen} deck={deck} />
             <button type="button" onClick={onOpen} className="mt-3 flex items-center gap-1.5 text-sm font-medium text-accent">
               <Icon name="spark" size={16} /> Erklärung und Satzideen
             </button>
-            <p className="mt-5 text-sm text-ink-3">Nach dem Meeting:</p>
-            <div className="mt-2 grid gap-2">
-              <Button disabled={busy} onClick={() => onResolve(true)}>
-                <Icon name="check" size={18} /> Untergebracht
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => onResolve(false)}>Nicht geschafft</Button>
-            </div>
+            {chosen.status === 'open' ? (
+              <div className="mt-5">
+                <p className="mb-2 text-sm text-ink-3">Nach dem Meeting:</p>
+                {resolveBar}
+              </div>
+            ) : (
+              <p className="mt-5 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
+                Abgehakt: {chosen.status === 'said' ? 'untergebracht' : 'nicht geschafft'}. Dein Wort bleibt geheim, bis die Runde schließt
+                {round.tipUntil ? ` – spätestens um ${clock(round.tipUntil)} Uhr` : ''}.
+              </p>
+            )}
           </>
+        ) : round.phase === 'countdown' ? (
+          <p className="mt-4 text-ink-2">
+            In dieser Runde hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Tippen kannst du trotzdem.
+          </p>
         ) : (
           <>
-            <p className="mt-2 text-ink-2">
-              Zieh drei Wörter, such dir eins aus und bring es im nächsten Meeting unauffällig unter.
+            <p className="mt-4 text-ink-2">
+              Zieh drei Wörter, such dir eins aus und bring es im Meeting unauffällig unter.
               {others ? ` Klappt es, gibt es ${points(game.points.placed)}.` : ''}
             </p>
             {game.draw ? (
@@ -403,51 +474,49 @@ function Hub({ game, deck, vocab, chosen, history, busy, owner, onDraw, onOpen, 
                 <Icon name="chat" size={18} /> Auswahl ansehen
               </Button>
             ) : game.passed ? (
-              <p className="mt-4 rounded-2xl bg-raised px-4 py-3 text-sm text-ink-2">Du hast heute schon gezogen und keins genommen. Morgen bist du wieder dabei.</p>
+              <p className="mt-4 rounded-2xl bg-raised px-4 py-3 text-sm text-ink-2">Du hast heute schon gezogen und keins genommen. Morgen kannst du wieder ziehen.</p>
             ) : (
               <>
                 <Button className="mt-4 w-full" disabled={busy || !game.canDraw} onClick={onDraw}>
                   {busy ? <Spinner /> : <Icon name="chat" size={18} />} Drei Wörter ziehen
                 </Button>
-                <p className="mt-2 text-center text-xs text-ink-3">Einmal neu ziehen ist erlaubt.</p>
+                <p className="mt-2 text-center text-xs text-ink-3">Einmal neu ziehen ist erlaubt. Ziehen geht, bis die erste Person ihr Wort untergebracht hat.</p>
               </>
             )}
           </>
         )}
-        {game.waiting.map((w) => (
-          <p key={w.id} className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
-            „{w.word}“ ist abgehakt. Das Wort bleibt geheim, bis alle getippt haben – spätestens bis morgen.
-          </p>
-        ))}
         {stats.tried > 0 && (
           <p className="mt-4 text-sm text-ink-3">
-            {stats.done} von {stats.tried} {stats.tried === 1 ? 'Challenge' : 'Challenges'} geschafft
+            {stats.done} von {stats.tried} {stats.tried === 1 ? 'Wort' : 'Wörtern'} untergebracht
             {stats.streak > 1 ? ` · ${stats.streak} in Folge` : ''}
           </p>
         )}
       </section>
 
-      {others && (
+      {others && round.phase !== 'closed' && (
         <section className="rounded-3xl bg-surface p-5 shadow-card">
-          <h2 className="text-sm font-semibold">Was haben die anderen gesagt?</h2>
+          <h2 className="text-sm font-semibold">Was sagen die anderen?</h2>
           <p className="mt-0.5 text-sm text-ink-3">
-            Wer ein Wort als Erste:r erkennt, bekommt {points(game.points.spotted)}. Ein Tipp pro Challenge.
+            Jeder richtige Tipp bringt {points(game.points.spotted)}. Du kannst ihn ändern, bis die Runde schließt.
           </p>
           {game.targets.length === 0 ? (
-            <p className="mt-4 text-ink-2">Gerade hat niemand sonst eine Challenge laufen.</p>
+            <p className="mt-4 text-ink-2">Noch hat niemand sonst ein Wort.</p>
           ) : (
             <ul className="mt-3 divide-y divide-line">
               {game.targets.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
-                    <p className="font-medium">{t.player}</p>
+                    <p className="font-medium">
+                      {t.player}
+                      {t.ticked && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium">abgehakt</span>}
+                    </p>
                     <p className="text-sm text-ink-3">
-                      {t.myTip ? <>Dein Tipp: <span className="text-ink-2">{t.myTip.word}</span> · Auflösung folgt</> : `Challenge seit ${formatDay(t.since)}`}
+                      {t.myTip ? <>Dein Tipp: <span className="text-ink-2">{t.myTip.word}</span></> : `Hat ein Wort seit ${formatDay(t.since)}`}
                     </p>
                   </div>
-                  {!t.myTip && (
-                    <Button variant="secondary" className="min-h-10 shrink-0 px-4 text-sm" onClick={() => onTip(t)}>Tippen</Button>
-                  )}
+                  <Button variant={t.myTip ? 'outline' : 'secondary'} className="min-h-10 shrink-0 px-4 text-sm" onClick={() => onTip(t)}>
+                    {t.myTip ? 'Ändern' : 'Tippen'}
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -488,34 +557,40 @@ function Hub({ game, deck, vocab, chosen, history, busy, owner, onDraw, onOpen, 
               </li>
             ))}
           </ol>
+          <p className="mt-2 text-xs text-ink-3">Punkte zählen, sobald eine Runde aufgelöst ist.</p>
         </section>
       )}
 
-      {others && game.feed.length > 0 && (
-        <section className="rounded-3xl bg-surface p-5 shadow-card">
-          <h2 className="text-sm font-semibold">Aufgelöst</h2>
+      {game.feed.map((r) => (
+        <section key={r.id} className="rounded-3xl bg-surface p-5 shadow-card">
+          <h2 className="text-sm font-semibold">Aufgelöst · Runde vom {formatDay(r.date)}</h2>
           <ul className="mt-3 divide-y divide-line">
-            {game.feed.map((f) => (
-              <li key={f.id} className="py-3">
-                <p>
-                  <span className="font-medium">{f.player}</span>{' '}
-                  {f.said ? 'hat' : 'wollte'} <span className="font-serif text-lg font-semibold" lang="de">„{f.word}“</span>{' '}
-                  {f.said ? 'untergebracht' : 'unterbringen – nicht geschafft'}
-                </p>
-                <p className="mt-0.5 text-sm text-ink-3">
-                  {formatDay(f.date)}
-                  {f.said && (f.spotter ? ` · erkannt von ${f.spotter}` : ' · von niemandem erkannt')}
-                </p>
-                {f.tips.some((t) => !t.correct) && (
-                  <p className="mt-1 text-sm text-ink-3">
-                    Daneben: {f.tips.filter((t) => !t.correct).map((t) => `${t.player} („${t.word}“)`).join(', ')}
+            {r.entries.map((f) => {
+              const right = f.tips.filter((t) => t.correct)
+              const wrong = f.tips.filter((t) => !t.correct)
+              return (
+                <li key={f.player} className="py-3">
+                  <p>
+                    <span className="font-medium">{f.player}</span>{' '}
+                    {f.said ? 'hat' : 'wollte'} <span className="font-serif text-lg font-semibold" lang="de">„{f.word}“</span>{' '}
+                    {f.said ? 'untergebracht' : 'unterbringen – nicht geschafft'}
                   </p>
-                )}
-              </li>
-            ))}
+                  {f.said && (
+                    <p className="mt-0.5 text-sm text-ink-3">
+                      {right.length ? `Erkannt von ${right.map((t) => t.player).join(', ')}` : 'Von niemandem erkannt'}
+                    </p>
+                  )}
+                  {wrong.length > 0 && (
+                    <p className="mt-0.5 text-sm text-ink-3">
+                      Daneben: {wrong.map((t) => `${t.player} („${t.word}“)`).join(', ')}
+                    </p>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
-      )}
+      ))}
 
       <Rules game={game} vocab={vocab} />
     </div>
@@ -523,8 +598,9 @@ function Hub({ game, deck, vocab, chosen, history, busy, owner, onDraw, onOpen, 
 }
 
 /**
- * Wortliste zum Tippen: suchen, antippen, bestaetigen. Gezeigt wird der
- * gemeinsame Wortpool des Spiels - nur daraus kann gezogen worden sein.
+ * Wortliste zum Tippen (oder Tipp aendern): suchen, antippen, bestaetigen.
+ * Gezeigt wird der gemeinsame Wortpool des Spiels - nur daraus kann gezogen
+ * worden sein.
  * Ohne Treffer in der Suche hilft die ganze Liste weiter (z. B. nach einer
  * Aenderung des Filters).
  */
@@ -540,8 +616,16 @@ function TipPicker({ target, vocab, pool, busy, onTip }) {
 
   return (
     <div>
-      <h1 className="font-serif text-2xl font-semibold tracking-tight">Welches Wort hat {target.player} untergebracht?</h1>
-      <p className="mt-1 text-ink-2">Du hast einen Tipp, und er lässt sich nicht ändern. Zur Auswahl stehen die {words.length} Wörter im Spiel.</p>
+      <h1 className="font-serif text-2xl font-semibold tracking-tight">Welches Wort bringt {target.player} unter?</h1>
+      <p className="mt-1 text-ink-2">
+        {target.myTip ? <>Dein Tipp bisher: <span className="font-medium">{target.myTip.word}</span>. </> : ''}
+        Du kannst den Tipp ändern, bis die Runde schließt. Zur Auswahl stehen die {words.length} Wörter im Spiel.
+      </p>
+      {target.closing && (
+        <p className="mt-3 rounded-2xl bg-raised px-4 py-3 text-sm text-ink-2">
+          Dein Tipp schließt die Runde: Alle anderen sind fertig. Danach lässt er sich nicht mehr ändern.
+        </p>
+      )}
       <input
         value={query}
         onChange={(e) => {
@@ -559,12 +643,12 @@ function TipPicker({ target, vocab, pool, busy, onTip }) {
       {picked && (
         <div className="sticky top-0 z-10 mt-3 rounded-2xl bg-accent-soft p-4">
           <p>
-            {target.player} hat <span className="font-serif text-lg font-semibold" lang="de">„{picked.term}“</span> gesagt?
+            {target.player} hat <span className="font-serif text-lg font-semibold" lang="de">„{picked.term}“</span>?
           </p>
           <div className="mt-3 flex gap-2">
             <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setPicked(null)}>Doch nicht</Button>
             <Button className="flex-1" disabled={busy} onClick={() => onTip(picked)}>
-              {busy ? <Spinner /> : 'Tipp abgeben'}
+              {busy ? <Spinner /> : target.closing ? 'Tippen und Runde schließen' : 'Tipp abgeben'}
             </Button>
           </div>
         </div>

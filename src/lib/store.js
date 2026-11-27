@@ -333,7 +333,7 @@ export async function loadGame() {
 
 /**
  * Zug im Meeting-Spiel (ziehen, Wort festlegen, abhaken, tippen; als Besitzer
- * auch den Wortfilter setzen). Der Server antwortet mit dem neuen Stand. Bei
+ * auch Wortpool und Meeting-Termin setzen). Der Server antwortet mit dem neuen Stand. Bei
  * einem Fehler wird der Stand neu geladen - meist hat ein Kollege gerade
  * etwas geaendert (z. B. selbst gezogen).
  */
@@ -362,5 +362,7 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushAll()
     else if (state.auth === 'ok' && Date.now() - (state.data.fetchedAt ?? 0) > STALE_MS) refresh()
+    // Der Spielstand aendert sich oefter als die Wortliste: bei jeder Rueckkehr neu holen.
+    else if (state.auth === 'ok') loadGame()
   })
 }

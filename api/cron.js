@@ -3,7 +3,7 @@
 // eingestellte Stunde erreicht ist und es etwas zu lernen gibt.
 import { HttpError, endpoint, sameSecret } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { TABS, ensureSchema } from './_lib/schema.js'
+import { ensureSchema } from './_lib/schema.js'
 import {
   localNow, readSettings, reminderConfig, sendToAll, workload, writeSettings,
 } from './_lib/push.js'
@@ -17,7 +17,7 @@ function cronAuth(req) {
   }
 }
 
-export async function runReminder(store, now = new Date(), { tabs = TABS, title = 'Checkst du noch alles?' } = {}) {
+export async function runReminder(store, now = new Date(), { title = 'Checkst du noch alles?' } = {}) {
   const settings = await readSettings(store)
   const config = reminderConfig(settings)
   if (!config.enabled) return { sent: 0, reason: 'disabled' }
@@ -26,7 +26,7 @@ export async function runReminder(store, now = new Date(), { tabs = TABS, title 
   if (config.lastSent === date) return { sent: 0, reason: 'already_sent' }
   if (hour < config.hour) return { sent: 0, reason: 'too_early' }
 
-  const { due, fresh } = await workload(store, date, tabs)
+  const { due, fresh } = await workload(store, date)
   if (due === 0 && fresh === 0) return { sent: 0, reason: 'nothing_to_learn' }
 
   const text =

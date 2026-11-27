@@ -41,8 +41,10 @@ export function createMockStore(state = mockState()) {
     async read(ranges) {
       return ranges.map(({ tab, range }) => {
         const { c0, r0, c1, r1 } = parseRange(range)
-        const rows = find(tab).rows.slice(r0, r1 === Infinity ? undefined : r1 + 1)
-        return rows.map((row) => row.slice(c0, c1 + 1))
+        const rows = find(tab).rows.slice(r0, r1 === Infinity ? undefined : r1 + 1).map((row) => row.slice(c0, c1 + 1))
+        // Wie Google Sheets: leere Zeilen am Ende kommen nicht mit.
+        while (rows.length && !rows.at(-1).some((v) => v !== '' && v != null)) rows.pop()
+        return rows
       })
     },
     async write(updates) {
@@ -57,6 +59,18 @@ export function createMockStore(state = mockState()) {
     },
     async append(tab, newRows) {
       find(tab).rows.push(...newRows.map((r) => [...r]))
+    },
+    async clear(ranges) {
+      for (const { tab, range } of ranges) {
+        const { c0, r0, c1, r1 } = parseRange(range)
+        find(tab).rows.forEach((row, r) => {
+          if (r < r0 || r > r1) return
+          for (let c = c0; c <= Math.min(c1, row.length - 1); c++) row[c] = ''
+        })
+      }
+    },
+    async deleteTabs(ids) {
+      state.tabs = state.tabs.filter((t) => !ids.includes(t.id))
     },
     async addTabs(titles) {
       let next = Math.max(-1, ...state.tabs.map((t) => t.id)) + 1

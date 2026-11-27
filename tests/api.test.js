@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockStore } from '../api/_lib/mock.js'
-import { OWNER_CODE, TABS, ensureSchema, userTabs } from '../api/_lib/schema.js'
+import { OWNER_CODE, TABS, ensureSchema } from '../api/_lib/schema.js'
 import { cleanName, isOwnerCode, usersFromRows } from '../api/_lib/users.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
 import { dedupeProgress, isoDate, progressFromRow, slangFromRow } from '../api/_lib/rows.js'
@@ -9,6 +9,8 @@ import { runReminder } from '../api/cron.js'
 import { localNow, readSettings, workload, writeSettings } from '../api/_lib/push.js'
 
 const rows = (store, title) => store.state.tabs.find((t) => t.title === title).rows
+
+const owner = { name: 'Ich', owner: true }
 
 const card = (patch = {}) => ({
   id: '1', dir: 'W-B', interval: 1, ef: 2.5, reps: 1, due: '2026-11-16', last: 'richtig', errors: 0,
@@ -19,9 +21,10 @@ describe('Sheet-Aufbau', () => {
   it('legt in einem leeren Sheet die Blaetter an und fuellt die Startliste', async () => {
     const store = createMockStore({ tabs: [{ id: 0, title: 'Tabelle1', rows: [] }] })
     const changed = await ensureSchema(store)
-    expect(changed).toEqual(['Jugendwoerter', 'Lernstand', 'Verlauf', 'Einstellungen', 'Nutzer', 'Challenges', 'Tipps'])
-    // Das vorhandene Standardblatt bleibt.
-    expect((await store.tabs()).map((t) => t.title)).toEqual(['Tabelle1', 'Jugendwoerter', 'Lernstand', 'Verlauf', 'Einstellungen', 'Nutzer', 'Challenges', 'Tipps'])
+    const titles = ['Jugendwoerter', 'Lernstand', 'Verlauf', 'Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps']
+    expect(changed).toEqual(titles)
+    // Das leere Standardblatt eines neuen Sheets raeumt die App weg.
+    expect((await store.tabs()).map((t) => t.title)).toEqual(titles)
     expect(rows(store, 'Jugendwoerter')[0]).toEqual(TABS.woerter.header)
     expect(rows(store, 'Jugendwoerter')).toHaveLength(JUGENDWOERTER.length + 1)
     expect(await ensureSchema(store)).toEqual([])
@@ -63,7 +66,7 @@ describe('Sheet-Aufbau', () => {
       ],
     })
     const changed = await ensureSchema(store)
-    expect(changed).toEqual(['Jugendwoerter: Spalte Aehnlich, 9 neue Wörter', 'Einstellungen', 'Nutzer', 'Challenges', 'Tipps'])
+    expect(changed).toEqual(['Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps', 'Jugendwoerter: Spalte Aehnlich, 9 neue Wörter'])
     const sheet = rows(store, 'Jugendwoerter')
     expect(sheet[0]).toEqual(TABS.woerter.header)
     expect(sheet[1]).toEqual([1, 'cringe', 'meine eigene Bedeutung', 'E', 'B', 'S', 'Bewertung', 2021, '', 'Ohio'])
@@ -107,27 +110,27 @@ describe('Lernstand speichern', () => {
     const store = createMockStore({ tabs: [] })
     await ensureSchema(store)
 
-    await saveProgress(store, { cards: [card(), card({ dir: 'B-W' })], days: [{ date: '2026-11-15', reviews: 2, correct: 2, newCards: 2 }] })
+    await saveProgress(store, { cards: [card(), card({ dir: 'B-W' })], days: [{ date: '2026-11-15', reviews: 2, correct: 2, newCards: 2 }] }, owner)
     expect(rows(store, 'Lernstand')).toHaveLength(3)
-    expect(rows(store, 'Lernstand')[1]).toEqual(['1', 'W-B', 1, 2.5, 1, '2026-11-16', 'richtig', 0, 'MC', 1, 1, '2026-11-15T10:00:00.000Z', 'cringe'])
+    expect(rows(store, 'Lernstand')[1]).toEqual(['1', 'W-B', 1, 2.5, 1, '2026-11-16', 'richtig', 0, 'MC', 1, 1, '2026-11-15T10:00:00.000Z', 'cringe', 'Ich'])
 
     await saveProgress(store, {
       cards: [card({ reps: 2, interval: 6, due: '2026-11-21', ef: 2.3649 }), card({ id: '2', word: 'lost' })],
       days: [{ date: '2026-11-15', reviews: 4, correct: 3, newCards: 3 }],
-    })
+    }, owner)
     const lernstand = rows(store, 'Lernstand')
     expect(lernstand).toHaveLength(4)
     expect(lernstand[1].slice(0, 6)).toEqual(['1', 'W-B', 6, 2.36, 2, '2026-11-21'])
     expect(lernstand[2][1]).toBe('B-W')
     expect(lernstand[3][0]).toBe('2')
-    expect(rows(store, 'Verlauf')).toEqual([TABS.verlauf.header, ['2026-11-15', 4, 3, 3]])
+    expect(rows(store, 'Verlauf')).toEqual([TABS.verlauf.header, ['2026-11-15', 4, 3, 3, 'Ich']])
   })
 
-  it('schreibt den Verlauf mit vier Spalten', async () => {
+  it('schreibt den Verlauf mit dem Namen des Nutzers', async () => {
     const store = createMockStore({ tabs: [] })
     await ensureSchema(store)
-    await saveProgress(store, { days: [{ date: '2026-11-19', reviews: 3, correct: 2, newCards: 1 }] })
-    expect(rows(store, 'Verlauf')).toEqual([['Datum', 'Abfragen', 'Richtig', 'Neue_Karten'], ['2026-11-19', 3, 2, 1]])
+    await saveProgress(store, { days: [{ date: '2026-11-19', reviews: 3, correct: 2, newCards: 1 }] }, owner)
+    expect(rows(store, 'Verlauf')).toEqual([['Datum', 'Abfragen', 'Richtig', 'Neue_Karten', 'Nutzer'], ['2026-11-19', 3, 2, 1, 'Ich']])
   })
 
   it('weist ungueltige Eingaben ab und ignoriert unvollstaendige Karten', async () => {
@@ -165,7 +168,9 @@ describe('Erinnerung', () => {
   it('zaehlt faellige und neue Karten fuer die Erinnerung', async () => {
     const store = createMockStore({ tabs: [] })
     await ensureSchema(store)
-    await saveProgress(store, { cards: [card({ id: '1', due: '2026-11-18' }), card({ id: '2', due: '2026-12-01' })] })
+    await saveProgress(store, { cards: [card({ id: '1', due: '2026-11-18' }), card({ id: '2', due: '2026-12-01' })] }, owner)
+    // Karten der Mitspieler zaehlen fuer die Erinnerung des Besitzers nicht.
+    await saveProgress(store, { cards: [card({ id: '3', due: '2026-11-18' })] }, { name: 'Anna', owner: false })
     expect(await workload(store, '2026-11-20')).toEqual({ due: 1, fresh: JUGENDWOERTER.length * 2 - 2 })
   })
 
@@ -206,23 +211,51 @@ describe('Mehrere Nutzer', () => {
     ])
   })
 
-  it('gibt jedem Nutzer eigene Blaetter fuer Lernstand und Verlauf', async () => {
+  it('fuehrt Lernstand und Verlauf aller Nutzer in gemeinsamen Blaettern', async () => {
     const anna = { name: 'Anna', owner: false }
-    expect(userTabs(TABS, { name: 'Tom', owner: true })).toBe(TABS)
-    expect(userTabs(TABS, anna).lernstand.title).toBe('Lernstand Anna')
-    expect(userTabs(TABS, anna).woerter).toBe(TABS.woerter)
-
     const store = createMockStore({ tabs: [] })
     await ensureSchema(store)
     expect(rows(store, 'Nutzer')).toEqual([TABS.nutzer.header, ['Ich', OWNER_CODE]])
-    expect(await ensureSchema(store, anna)).toEqual(['Lernstand Anna', 'Verlauf Anna'])
-    expect(await ensureSchema(store, anna)).toEqual([])
 
-    // Annas Antworten landen in ihren Blaettern, die des Besitzers bleiben leer.
-    await saveProgress(store, { cards: [card({ dir: 'W-B' })], days: [{ date: '2026-11-20', reviews: 1, correct: 1, newCards: 1 }] }, userTabs(TABS, anna))
-    expect(rows(store, 'Lernstand Anna')).toHaveLength(2)
-    expect(rows(store, 'Verlauf Anna')[1]).toEqual(['2026-11-20', 1, 1, 1])
-    expect(rows(store, 'Lernstand')).toHaveLength(1)
+    // Dieselbe Karte bei zwei Nutzern: jede Person hat ihre eigene Zeile.
+    const day = { date: '2026-11-20', reviews: 1, correct: 1, newCards: 1 }
+    await saveProgress(store, { cards: [card()], days: [day] }, owner)
+    await saveProgress(store, { cards: [card({ reps: 5 })], days: [{ ...day, reviews: 7 }] }, anna)
+    await saveProgress(store, { cards: [card({ reps: 6 })] }, anna)
+    expect(rows(store, 'Lernstand').slice(1).map((r) => [r[4], r[13]])).toEqual([[1, 'Ich'], [6, 'Anna']])
+    expect(rows(store, 'Verlauf').slice(1)).toEqual([['2026-11-20', 1, 1, 1, 'Ich'], ['2026-11-20', 7, 1, 1, 'Anna']])
+    expect((await store.tabs()).some((t) => t.title.startsWith('Lernstand '))).toBe(false)
+  })
+
+  it('holt die frueheren Blaetter je Person in die gemeinsamen Blaetter', async () => {
+    const old = (title, header, data) => ({ title, rows: [header, ...data] })
+    const lern = TABS.lernstand.header.slice(0, 13)
+    const verl = TABS.verlauf.header.slice(0, 4)
+    const line = (id, word) => [id, 'W-B', 1, 2.5, 1, '2026-11-16', 'richtig', 0, 'MC', 1, 1, '2026-11-15T10:00:00.000Z', word]
+    const store = createMockStore({
+      tabs: [
+        old('Sheet1', [], []),
+        old('Jugendwoerter', TABS.woerter.header, [[1, 'cringe', 'peinlich']]),
+        old('Nutzer', TABS.nutzer.header, [['Tom', OWNER_CODE], ['Anna', 'anna-code-1']]),
+        old('Lernstand', lern, [line(1, 'cringe')]),
+        old('Verlauf', verl, [['2026-11-15', 2, 2, 2]]),
+        old('Lernstand Anna', lern, [line(1, 'cringe'), line(2, 'lost')]),
+        old('Verlauf Anna', verl, [['2026-11-16', 5, 4, 2]]),
+        // Spielstand aus der Zeit vor den Wochenrunden
+        old('Challenges', ['ID', 'Nutzer', 'Wort_ID', 'Wort', 'Status', 'Gestartet', 'Erledigt'], [['abc', 'Tom', '1', 'cringe', 'gesagt', '2026-11-21T20:58:50.430Z', '2026-11-21T21:00:19.877Z']]),
+        old('Tipps', ['Challenge_ID', 'Nutzer', 'Wort_ID', 'Wort', 'Zeit'], [['abc', 'Anna', '1', 'cringe', '2026-11-22T14:54:16.649Z']]),
+      ].map((t, id) => ({ id, ...t })),
+    })
+    await ensureSchema(store)
+
+    expect((await store.tabs()).map((t) => t.title)).toEqual(['Jugendwoerter', 'Nutzer', 'Lernstand', 'Verlauf', 'Challenges', 'Tipps', 'Einstellungen', 'Runden'])
+    expect(rows(store, 'Lernstand')[0]).toEqual(TABS.lernstand.header)
+    expect(rows(store, 'Lernstand').slice(1).map((r) => [r[0], r[12], r[13]])).toEqual([[1, 'cringe', 'Tom'], [1, 'cringe', 'Anna'], [2, 'lost', 'Anna']])
+    expect(rows(store, 'Verlauf').slice(1)).toEqual([['2026-11-15', 2, 2, 2, 'Tom'], ['2026-11-16', 5, 4, 2, 'Anna']])
+    // Der alte Spielstand passt nicht zu den Wochenrunden: Die Rangliste beginnt neu.
+    const [challenges, tipps] = await store.read([{ tab: 'Challenges', range: 'A1:J' }, { tab: 'Tipps', range: 'A1:F' }])
+    expect(challenges).toEqual([TABS.challenges.header])
+    expect(tipps).toEqual([TABS.tipps.header])
+    expect(await ensureSchema(store)).toEqual([])
   })
 })
-

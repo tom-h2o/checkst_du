@@ -19,7 +19,7 @@ In den Einstellungen lässt sich die **Abfrageart** auf „Karte umdrehen“ ste
 
 Unter **Einstellungen → Filter** lässt sich eingrenzen, was abgefragt wird: alle Wörter, nur die Auswahl zum Jugendwort des Jahres oder nur die Gewinner; dazu einzelne Themen und das Ausblenden derber, abwertender und sexueller Wörter. Der Filter gilt für Lernen und Zufallswort, die Statistik zeigt immer den ganzen Stapel. Das Meeting-Spiel hat einen eigenen, gemeinsamen Wortpool (siehe [Mit Kollegen spielen](#mit-kollegen-spielen)). Welche Wörter Gewinner sind, steht in `src/lib/decks.js` (das Sheet kennt nur das Jahr der Auswahl).
 
-Die **Meeting-Challenge** auf der Startseite zieht drei Wörter; du suchst dir eins aus (einmal neu ziehen ist erlaubt) und bringst es im nächsten Meeting unauffällig unter. Auf Wunsch schlägt Claude einen passenden Satz vor. Nach dem Meeting hakst du ab („Untergebracht“ oder „Nicht geschafft“). Derbe, abwertende und sexuelle Wörter werden nie gezogen, schon untergebrachte bevorzugt nicht. Der Lernstand bleibt unberührt. Mit Kollegen wird daraus ein Spiel mit Punkten, siehe [Mit Kollegen spielen](#mit-kollegen-spielen).
+Die **Meeting-Challenge** auf der Startseite ist ein Spiel für das wöchentliche Team-Meeting: Jede Woche zieht jede:r drei Wörter, sucht sich eins aus (einmal neu ziehen ist erlaubt) und bringt es im Meeting unauffällig unter; die anderen tippen, welches Wort es war. Auf Wunsch schlägt Claude einen passenden Satz vor. Derbe, abwertende und sexuelle Wörter werden nie gezogen, schon untergebrachte seltener. Der Lernstand bleibt unberührt. Die Regeln stehen unter [Mit Kollegen spielen](#mit-kollegen-spielen).
 
 Dazu kommt ein **Zufallsmodus** („Zufälliges Wort zeigen“ auf der Startseite): ein zufälliges Wort zum Stöbern, Antippen deckt Bedeutung, Erklärung und Beispielsatz auf. Jedes Wort erscheint einmal pro Durchgang, der Lernstand bleibt unberührt.
 
@@ -98,23 +98,26 @@ Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf.
 - Die Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) steht für dich: wer sich mit dem `APP_PASSWORD` aus Vercel anmeldet. Die App legt sie mit dem Namen „Ich“ an – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen.
 - Für jede weitere Person eine Zeile mit Namen und einem Code aus mindestens sechs Zeichen. Namen und Codes müssen eindeutig sein. Dann Adresse und Code weitergeben.
 - Zeile löschen sperrt den Zugang (nach spätestens einer halben Minute). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
-- Jede Person bekommt eigene Blätter „Lernstand Name“ und „Verlauf Name“; deine eigenen heißen weiter „Lernstand“ und „Verlauf“. Wortliste, Challenges und Tipps sind gemeinsam.
-- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller. Erinnerungen per Push gibt es nur für dich.
+- Lernstand und Verlauf aller stehen in den gemeinsamen Blättern „Lernstand“ und „Verlauf“; die Spalte `Nutzer` nennt, wem eine Zeile gehört. Wortliste, Runden, Challenges und Tipps sind ohnehin gemeinsam.
+- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller – und die geheimen Wörter der laufenden Runde. Nimm zufällige Codes, keine Reihe wie `team1`, `team2`: Wer einen fremden Code errät, sieht das Wort dieser Person. Erinnerungen per Push gibt es nur für dich.
 
-**Das Meeting-Spiel:**
+**Das Meeting-Spiel** läuft in Wochenrunden:
 
-1. **Im ganzen Team läuft immer nur eine Challenge.** Wer Wörter zieht, ist dran; die anderen sehen „Gerade dran: Name“ und können erst wieder ziehen, wenn abgehakt ist.
-2. Gezogen werden drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt 30 Minuten reserviert. Wer keins nimmt („Heute keins nehmen“ oder die Frist verstreichen lässt), kann an dem Tag nicht noch einmal ziehen – sonst ließe sich das Neuziehen umgehen.
-3. **Festgelegt ist festgelegt:** Das gewählte Wort lässt sich nicht mehr wechseln. Es ist geheim; die anderen sehen nur, dass eine Challenge läuft.
-4. Nach dem Meeting hakt man selbst ab, ob das Wort untergebracht ist. **Untergebracht bringt 3 Punkte.** Wer nach drei Tagen nicht abgehakt hat, bekommt automatisch „nicht geschafft“.
-5. Die Kollegen tippen, welches Wort es war – ein Tipp je Challenge, er lässt sich nicht ändern. **Wer das Wort als Erster richtig tippt, bekommt 1 Punkt.** Zur Auswahl stehen die Wörter des gemeinsamen Wortpools.
-6. Aufgelöst wird, sobald alle getippt haben, spätestens am Tag nach dem Abhaken. Dann erscheinen Wort, Treffer und Fehltipps unter „Aufgelöst“, und der Punkt fürs Erkennen zählt. Ein Tipp auf ein Wort, das gar nicht fiel, bringt nichts.
+1. **Eine Runde je Woche**, von Freitag 16 Uhr bis zum nächsten Freitag 16 Uhr. Dazwischen liegt das Meeting (Standard: Freitag, 9 Uhr).
+2. Wer mitspielt, zieht drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt 30 Minuten reserviert. Wer keins nimmt („Heute keins nehmen“ oder die Frist verstreichen lässt), kann an dem Tag nicht noch einmal ziehen – sonst ließe sich das Neuziehen umgehen.
+3. **Ein Wort je Runde, und festgelegt ist festgelegt.** Jedes Wort gibt es in einer Runde nur einmal: Was jemand hat oder gerade zur Auswahl hat, wird nicht noch einmal gezogen.
+4. Nach dem Meeting hakt man selbst ab. **„Untergebracht“ geht erst ab Meeting-Beginn**, ist Ehrensache und bringt **3 Punkte**.
+5. **Das erste „Untergebracht“ sperrt das Ziehen** – wer bis dahin kein Wort hat, spielt in dieser Runde nicht mit – und startet **90 Minuten Countdown**.
+6. Getippt wird, sobald jemand ein Wort festgelegt hat; der Tipp lässt sich bis zum Schluss der Runde ändern. **Jeder richtige Tipp bringt 1 Punkt.** Tippen darf auch, wer selbst kein Wort hat. Zur Auswahl stehen die Wörter des gemeinsamen Wortpools.
+7. **Schluss** ist nach dem Countdown, spätestens am Freitag um 16 Uhr – oder sofort, sobald alle Mitspieler (alle mit Wort, mindestens zwei) abgehakt und aufeinander getippt haben; vor dem Tipp, der die Runde schließt, warnt die App. Wer dann nicht abgehakt hat, hat „nicht geschafft“. Erst jetzt erscheinen Wörter, Treffer, Fehltipps und Punkte unter „Aufgelöst“ und in der Rangliste.
 
-Die Regeln stehen in der App aufklappbar unter **Spielregeln** in der Meeting-Übersicht; die Zahlen (`RULES`) in `src/lib/meeting.js`, die Punktwerte (`POINTS`) in `api/_lib/game.js`. Gezogen wird auf dem Server, damit die Regeln für alle gelten.
+Startseite und Meeting-Übersicht zeigen den Stand der Runde als kleine Hinweise („Olli hat ein Wort“, „Olli hat abgehakt“, „Noch 42 Min. bis zur Auflösung“, „Ein Tipp fehlt noch“). Die offene Meeting-Übersicht holt den Stand alle 20 Sekunden neu.
 
-**Wortpool (nur Besitzer):** Unter **Einstellungen → Meeting-Spiel · Wortpool** legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen). Das gilt für alle Mitspieler, unabhängig von ihrem eigenen Lernfilter, und steht im Blatt „Einstellungen“ unter `meeting_filter`. Derbe, abwertende und sexuelle Wörter werden nie gezogen, Wörter, die noch auf Tipps warten, ebenfalls nicht; schon untergebrachte (im ganzen Team) seltener. Hängt eine Challenge, kannst du sie in der Meeting-Übersicht mit **Als Besitzer beenden** freigeben.
+Die Regeln stehen in der App aufklappbar unter **Spielregeln** in der Meeting-Übersicht; die Zahlen (`RULES`) in `src/lib/meeting.js`, die Punktwerte (`POINTS`) in `api/_lib/game.js`, die Wochenrechnung in `api/_lib/rounds.js` (Zeitzone Europe/Berlin). Gezogen wird auf dem Server, damit die Regeln für alle gelten.
 
-Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt. Die Zeilen in den Blättern „Challenges“ und „Tipps“ schreibt die App; eine Zeile zu löschen macht den Zug ungeschehen.
+**Wortpool und Termin (nur Besitzer):** Unter **Einstellungen → Meeting-Spiel · Wortpool und Termin** legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen) und wann das Meeting ist (Wochentag und Uhrzeit). Beides gilt für alle Mitspieler und steht im Blatt „Einstellungen“ unter `meeting_filter` und `meeting_termin`. Derbe, abwertende und sexuelle Wörter werden nie gezogen; schon untergebrachte (im ganzen Team) seltener.
+
+Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Runde zählt für den Monat, in dem sie schließt. Die Zeilen in den Blättern „Challenges“ und „Tipps“ schreibt die App; eine Zeile zu löschen macht den Zug ungeschehen (so lässt sich z. B. ein versehentliches „Untergebracht“ zurücknehmen: Status wieder auf `offen`, Spalte `Erledigt` leeren).
 
 ## Das Sheet
 
@@ -122,17 +125,19 @@ Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt. Die Zeile
 | --- | --- | --- |
 | **Jugendwoerter** | ID, Wort, Bedeutung, Erklaerung, Beispielsatz, Beispielsatz_Standarddeutsch, Thema, Jahr, Hinweis, Aehnlich | Startliste, danach du |
 | **Nutzer** | Name, Zugangscode | du |
-| **Lernstand** | Karten_ID, Richtung, Intervall, Easiness_Faktor, Wiederholungen, Naechste_Faelligkeit, Letzte_Antwort, Fehlerzaehler, Modus, Abfragen_gesamt, Richtig_gesamt, Aktualisiert, Wort | App, für den Besitzer |
-| **Verlauf** | Datum, Abfragen, Richtig, Neue_Karten | App, für den Besitzer |
-| **Lernstand Name**, **Verlauf Name** | wie Lernstand und Verlauf, je eingeladener Person | App |
-| **Challenges** | ID, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen | App |
-| **Tipps** | Challenge_ID, Nutzer, Wort_ID, Wort, Zeit | App |
-| **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool) |
+| **Lernstand** | Karten_ID, Richtung, Intervall, Easiness_Faktor, Wiederholungen, Naechste_Faelligkeit, Letzte_Antwort, Fehlerzaehler, Modus, Abfragen_gesamt, Richtig_gesamt, Aktualisiert, Wort, Nutzer | App, für alle Nutzer |
+| **Verlauf** | Datum, Abfragen, Richtig, Neue_Karten, Nutzer | App, für alle Nutzer |
+| **Runden** | Runde, Beginn, Meeting, Ende, Status, Erstes_Untergebracht, Geschlossen, Mitspieler | App (nur zum Nachlesen) |
+| **Challenges** | ID, Runde, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen | App |
+| **Tipps** | Challenge_ID, Runde, Nutzer, Wort_ID, Wort, Zeit | App |
+| **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool, Meeting-Termin) |
 
 - `Bedeutung` ist die kurze Fassung für Multiple Choice und sollte je Wort eindeutig sein; `Erklaerung` steht auf der Rückseite der Karte.
 - Die falschen Antworten bei Multiple Choice stammen bevorzugt aus demselben `Thema`. `Aehnlich` nennt Wörter mit fast gleicher Bedeutung, getrennt mit Semikolon (z. B. `Bro / Brudi; Bratan`); sie werden füreinander nicht als falsche Antwort angeboten.
 - `Richtung` im Lernstand ist `W-B` (Wort → Bedeutung) oder `B-W`.
-- `Status` in „Challenges“ ist `gezogen` (Auswahl, noch kein Wort), `offen`, `gesagt`, `nicht geschafft` oder `abgebrochen`. `Optionen` sind die gezogenen Wort-IDs. Ältere Sheets bekommen die beiden neuen Spalten beim nächsten Ziehen.
+- `Runde` ist der Kalendertag, an dem die Runde spätestens endet (ein Freitag, z. B. `2026-12-04`). `Status` in „Challenges“ ist `gezogen` (Auswahl, noch kein Wort), `offen`, `gesagt`, `nicht geschafft` oder `abgebrochen`. `Optionen` sind die gezogenen Wort-IDs. Zeitstempel des Spiels stehen in Ortszeit (`2026-11-27T09:04:39+01:00`).
+- Den Stand einer Runde rechnet die App bei jedem Abruf aus „Challenges“ und „Tipps“; das Blatt „Runden“ fasst ihn nur zusammen und wird nach jedem Zug nachgeführt.
+- **Ältere Sheets** bringt die App beim ersten Aufruf selbst auf diesen Stand: Blätter je Person („Lernstand Anna“, „Verlauf Anna“) wandern in die gemeinsamen Blätter und werden entfernt, „Challenges“ und „Tipps“ aus der Zeit vor den Wochenrunden werden geleert (die Rangliste beginnt neu), und das leere Startblatt („Sheet1“) verschwindet.
 - `Jahr` ist nur bei Wörtern aus der Auswahl zum „Jugendwort des Jahres“ gefüllt, `Hinweis` kennzeichnet z. B. „derb“, „abwertend“ oder „veraltet“.
 - Die Startliste enthält auch derbe und abwertende Wörter, sachlich erklärt und gekennzeichnet. Jugendsprache ändert sich schnell: Stand der Liste ist November 2026.
 - Die Spalten werden nach **Position** gelesen, nicht nach Überschrift.
@@ -170,9 +175,9 @@ api/                 Vercel-Functions
   data.js            GET   Wörter, Lernstand und Verlauf des Nutzers, Mitspieler
   progress.js        POST  Lernstand und Tageswerte speichern
   claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting
-  game.js            GET/POST Meeting-Spiel (Ziehen, Challenge, Tipps, Rangliste)
+  game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
   push.js, cron.js         Erinnerungen
-  _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik,
+  _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik, Wochenrechnung,
                            Test-Sheet, Startliste Jugendwörter
 src/
   lib/               Stapel, SM-2, Kartenauswahl, Antwortprüfung, Filter, Statistik, Sync
