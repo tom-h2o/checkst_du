@@ -1,0 +1,28 @@
+# Stoesst stuendlich /api/cron an. Die App verschickt dann hoechstens einmal
+# am Tag die Lern-Erinnerung, sobald die eingestellte Stunde erreicht ist.
+# Braucht im Repo: Variable APP_URL (die Vercel-Adresse) und Secret
+# CRON_SECRET (derselbe Wert wie in Vercel).
+name: Erinnerung
+
+on:
+  schedule:
+    - cron: '5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  anstossen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: /api/cron aufrufen
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL oder CRON_SECRET fehlt - nichts zu tun."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron"

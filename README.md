@@ -1,0 +1,182 @@
+# Checkst du?
+
+Karteikarten-App mit Spaced Repetition für deutsche Jugendwörter: Bedeutung, Erklärung, Herkunft und Beispielsätze. Dazu ein Meeting-Spiel für Kollegen: Wer bringt sein Jugendwort unauffällig im Meeting unter, und wer erkennt es?
+
+Progressive Web App für das iPhone (React, Vite, Tailwind, Framer Motion), gehostet auf Vercel. Die Wörter und der Lernstand stehen in einem Google Sheet.
+
+## Was die App kann
+
+Deutsche Jugendsprache der letzten Jahre zum Verstehen. Statt einer Übersetzung lernst du die Bedeutung:
+
+| Richtung | Neue Karte | Danach |
+| --- | --- | --- |
+| **Wort → Bedeutung** | Multiple Choice aus vier Erklärungen | Bedeutung in eigenen Worten tippen; Claude wertet richtig, teilweise oder falsch |
+| **Bedeutung → Wort** | Multiple Choice aus vier Wörtern | Wort eintippen; die App prüft selbst, auch offline |
+
+Beim Eintippen des Worts wechselt die Karte zwischen der Bedeutung und einem **Lückensatz**: der Beispielsatz mit Lücke, darunter die Fassung in Standarddeutsch.
+
+In den Einstellungen lässt sich die **Abfrageart** auf „Karte umdrehen“ stellen: Du drehst die Karte um und bewertest dich selbst; das zählt für Lernstand und Fälligkeiten.
+
+Unter **Einstellungen → Filter** lässt sich eingrenzen, was abgefragt wird: alle Wörter, nur die Auswahl zum Jugendwort des Jahres oder nur die Gewinner; dazu einzelne Themen und das Ausblenden derber, abwertender und sexueller Wörter. Der Filter gilt für Lernen und Zufallswort, die Statistik zeigt immer den ganzen Stapel. Das Meeting-Spiel hat einen eigenen, gemeinsamen Wortpool (siehe [Mit Kollegen spielen](#mit-kollegen-spielen)). Welche Wörter Gewinner sind, steht in `src/lib/decks.js` (das Sheet kennt nur das Jahr der Auswahl).
+
+Die **Meeting-Challenge** auf der Startseite zieht drei Wörter; du suchst dir eins aus (einmal neu ziehen ist erlaubt) und bringst es im nächsten Meeting unauffällig unter. Auf Wunsch schlägt Claude einen passenden Satz vor. Nach dem Meeting hakst du ab („Untergebracht“ oder „Nicht geschafft“). Derbe, abwertende und sexuelle Wörter werden nie gezogen, schon untergebrachte bevorzugt nicht. Der Lernstand bleibt unberührt. Mit Kollegen wird daraus ein Spiel mit Punkten, siehe [Mit Kollegen spielen](#mit-kollegen-spielen).
+
+Dazu kommt ein **Zufallsmodus** („Zufälliges Wort zeigen“ auf der Startseite): ein zufälliges Wort zum Stöbern, Antippen deckt Bedeutung, Erklärung und Beispielsatz auf. Jedes Wort erscheint einmal pro Durchgang, der Lernstand bleibt unberührt.
+
+Ohne Netz oder ohne Claude lässt sich eine frei formulierte Erklärung nicht beurteilen. Dann zeigt die App die Lösung („Vergleiche selbst“) und du bewertest dich mit Nochmal, Schwer, Gut oder Leicht.
+
+Außerdem: **SM-2** wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern, **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
+
+## Einrichtung
+
+Einmalig, etwa 20 Minuten. Du brauchst ein Google-Konto, ein Vercel-Konto und einen Anthropic-API-Key.
+
+### 1. Google-Service-Account und Sheet
+
+1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen.
+2. Unter **APIs & Dienste → Bibliothek** die **Google Sheets API** aktivieren.
+3. Unter **IAM & Verwaltung → Dienstkonten** ein Dienstkonto erstellen. Rollen braucht es keine.
+4. Im Dienstkonto unter **Schlüssel → Schlüssel hinzufügen → JSON** eine Schlüsseldatei herunterladen.
+5. In Google Drive ein leeres Google Sheet anlegen, **Freigeben** wählen und die E-Mail-Adresse des Dienstkontos (`…@….iam.gserviceaccount.com`) als **Mitbearbeiter** eintragen.
+
+Beim ersten Öffnen legt die App die Blätter an und füllt „Jugendwoerter“ mit einer Startliste von rund 155 Wörtern (siehe [Das Sheet](#das-sheet)).
+
+### 2. Auf Vercel deployen
+
+1. Auf [vercel.com/new](https://vercel.com/new) dieses Repository importieren. Vercel erkennt Vite von selbst.
+2. Unter **Environment Variables** eintragen:
+
+   | Variable | Wert |
+   | --- | --- |
+   | `APP_PASSWORD` | frei gewähltes, langes Passwort – damit meldest du dich als Besitzer an |
+   | `GOOGLE_SHEET_ID` | der Teil der Sheet-URL zwischen `/d/` und `/edit` |
+   | `GOOGLE_SERVICE_ACCOUNT_JSON` | der gesamte Inhalt der Schlüsseldatei aus Schritt 1 |
+   | `ANTHROPIC_API_KEY` | API-Key aus der [Claude Console](https://platform.claude.com/) |
+
+3. Deployen. Vercel veröffentlicht den Branch `main`.
+
+Claude läuft standardmäßig mit `claude-opus-5-5`; mit `ANTHROPIC_MODEL=claude-haiku-5-5` wird es schneller und günstiger. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
+
+### 3. Auf dem iPhone installieren
+
+Die Vercel-Adresse in Safari öffnen, **Teilen → Zum Home-Bildschirm**. Danach die App vom Home-Bildschirm starten und anmelden.
+
+### 4. Erinnerungen (optional)
+
+Push funktioniert auf dem iPhone nur in der installierten App (ab iOS 16.4).
+
+1. Schlüsselpaar erzeugen:
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+2. In Vercel ergänzen und neu deployen:
+
+   | Variable | Wert |
+   | --- | --- |
+   | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | das Schlüsselpaar |
+   | `VAPID_SUBJECT` | `mailto:` plus deine E-Mail-Adresse |
+   | `CRON_SECRET` | langes, zufälliges Geheimnis |
+
+3. Im GitHub-Repository unter **Settings → Secrets and variables → Actions** anlegen: Variable `APP_URL` (die Vercel-Adresse ohne Schrägstrich am Ende) und Secret `CRON_SECRET` (derselbe Wert wie in Vercel).
+4. In der App unter **Einstellungen → Erinnerung** einschalten und die Stunde wählen. Erinnerungen gibt es nur für den Besitzer.
+
+Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf. Verschickt wird höchstens einmal am Tag, und nur wenn etwas fällig ist oder neue Wörter warten.
+
+## Mit Kollegen spielen
+
+„Checkst du?“ kann mehrere Nutzer haben. Jeder meldet sich mit einem eigenen Zugangscode an, lernt mit eigenem Lernstand und spielt in einer gemeinsamen Rangliste.
+
+**Kollegen einladen:** Im Sheet gibt es das Blatt „Nutzer“ mit den Spalten `Name` und `Zugangscode`.
+
+| Name | Zugangscode |
+| --- | --- |
+| Tom | `APP-PASSWORT` |
+| Anna | `ein-eigener-code` |
+
+- Die Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) steht für dich: wer sich mit dem `APP_PASSWORD` aus Vercel anmeldet. Die App legt sie mit dem Namen „Ich“ an – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen.
+- Für jede weitere Person eine Zeile mit Namen und einem Code aus mindestens sechs Zeichen. Namen und Codes müssen eindeutig sein. Dann Adresse und Code weitergeben.
+- Zeile löschen sperrt den Zugang (nach spätestens einer halben Minute). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
+- Jede Person bekommt eigene Blätter „Lernstand Name“ und „Verlauf Name“; deine eigenen heißen weiter „Lernstand“ und „Verlauf“. Wortliste, Challenges und Tipps sind gemeinsam.
+- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller. Erinnerungen per Push gibt es nur für dich.
+
+**Das Meeting-Spiel:**
+
+1. **Im ganzen Team läuft immer nur eine Challenge.** Wer Wörter zieht, ist dran; die anderen sehen „Gerade dran: Name“ und können erst wieder ziehen, wenn abgehakt ist.
+2. Gezogen werden drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt 30 Minuten reserviert. Wer keins nimmt („Heute keins nehmen“ oder die Frist verstreichen lässt), kann an dem Tag nicht noch einmal ziehen – sonst ließe sich das Neuziehen umgehen.
+3. **Festgelegt ist festgelegt:** Das gewählte Wort lässt sich nicht mehr wechseln. Es ist geheim; die anderen sehen nur, dass eine Challenge läuft.
+4. Nach dem Meeting hakt man selbst ab, ob das Wort untergebracht ist. **Untergebracht bringt 3 Punkte.** Wer nach drei Tagen nicht abgehakt hat, bekommt automatisch „nicht geschafft“.
+5. Die Kollegen tippen, welches Wort es war – ein Tipp je Challenge, er lässt sich nicht ändern. **Wer das Wort als Erster richtig tippt, bekommt 1 Punkt.** Zur Auswahl stehen die Wörter des gemeinsamen Wortpools.
+6. Aufgelöst wird, sobald alle getippt haben, spätestens am Tag nach dem Abhaken. Dann erscheinen Wort, Treffer und Fehltipps unter „Aufgelöst“, und der Punkt fürs Erkennen zählt. Ein Tipp auf ein Wort, das gar nicht fiel, bringt nichts.
+
+Die Regeln stehen in der App aufklappbar unter **Spielregeln** in der Meeting-Übersicht; die Zahlen (`RULES`) in `src/lib/meeting.js`, die Punktwerte (`POINTS`) in `api/_lib/game.js`. Gezogen wird auf dem Server, damit die Regeln für alle gelten.
+
+**Wortpool (nur Besitzer):** Unter **Einstellungen → Meeting-Spiel · Wortpool** legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen). Das gilt für alle Mitspieler, unabhängig von ihrem eigenen Lernfilter, und steht im Blatt „Einstellungen“ unter `meeting_filter`. Derbe, abwertende und sexuelle Wörter werden nie gezogen, Wörter, die noch auf Tipps warten, ebenfalls nicht; schon untergebrachte (im ganzen Team) seltener. Hängt eine Challenge, kannst du sie in der Meeting-Übersicht mit **Als Besitzer beenden** freigeben.
+
+Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt. Die Zeilen in den Blättern „Challenges“ und „Tipps“ schreibt die App; eine Zeile zu löschen macht den Zug ungeschehen.
+
+## Das Sheet
+
+| Blatt | Spalten | Gepflegt von |
+| --- | --- | --- |
+| **Jugendwoerter** | ID, Wort, Bedeutung, Erklaerung, Beispielsatz, Beispielsatz_Standarddeutsch, Thema, Jahr, Hinweis, Aehnlich | Startliste, danach du |
+| **Nutzer** | Name, Zugangscode | du |
+| **Lernstand** | Karten_ID, Richtung, Intervall, Easiness_Faktor, Wiederholungen, Naechste_Faelligkeit, Letzte_Antwort, Fehlerzaehler, Modus, Abfragen_gesamt, Richtig_gesamt, Aktualisiert, Wort | App, für den Besitzer |
+| **Verlauf** | Datum, Abfragen, Richtig, Neue_Karten | App, für den Besitzer |
+| **Lernstand Name**, **Verlauf Name** | wie Lernstand und Verlauf, je eingeladener Person | App |
+| **Challenges** | ID, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen | App |
+| **Tipps** | Challenge_ID, Nutzer, Wort_ID, Wort, Zeit | App |
+| **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool) |
+
+- `Bedeutung` ist die kurze Fassung für Multiple Choice und sollte je Wort eindeutig sein; `Erklaerung` steht auf der Rückseite der Karte.
+- Die falschen Antworten bei Multiple Choice stammen bevorzugt aus demselben `Thema`. `Aehnlich` nennt Wörter mit fast gleicher Bedeutung, getrennt mit Semikolon (z. B. `Bro / Brudi; Bratan`); sie werden füreinander nicht als falsche Antwort angeboten.
+- `Richtung` im Lernstand ist `W-B` (Wort → Bedeutung) oder `B-W`.
+- `Status` in „Challenges“ ist `gezogen` (Auswahl, noch kein Wort), `offen`, `gesagt`, `nicht geschafft` oder `abgebrochen`. `Optionen` sind die gezogenen Wort-IDs. Ältere Sheets bekommen die beiden neuen Spalten beim nächsten Ziehen.
+- `Jahr` ist nur bei Wörtern aus der Auswahl zum „Jugendwort des Jahres“ gefüllt, `Hinweis` kennzeichnet z. B. „derb“, „abwertend“ oder „veraltet“.
+- Die Startliste enthält auch derbe und abwertende Wörter, sachlich erklärt und gekennzeichnet. Jugendsprache ändert sich schnell: Stand der Liste ist November 2026.
+- Die Spalten werden nach **Position** gelesen, nicht nach Überschrift.
+
+## Umzug aus Repaso
+
+Die App lief anfangs als zweite Variante im Repository `tom-h2o/repaso`. Sheet, Blattaufbau und Lernstand sind unverändert. Was im Gerät gespeichert ist (Anmeldung, Einstellungen, ausstehende Antworten), übernimmt die App beim ersten Start von der alten Version, solange die Adresse gleich bleibt.
+
+## Lokal entwickeln
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Ohne Zugangsdaten startet der Dev-Server mit einem Test-Sheet im Arbeitsspeicher (Startliste, kein Passwort, Claude aus). Mit Mitspielern zum Ausprobieren:
+
+```bash
+APP_PASSWORD=geheim MOCK_USERS="Tom:APP-PASSWORT,Anna:anna-code-1" npm run dev
+```
+
+Für das echte Sheet `.env.example` nach `.env.local` kopieren und ausfüllen. Die Funktionen unter `api/` laufen im Dev-Server mit, `vercel dev` ist nicht nötig.
+
+```bash
+npm test
+```
+
+## Aufbau
+
+```
+api/                 Vercel-Functions
+  data.js            GET   Wörter, Lernstand und Verlauf des Nutzers, Mitspieler
+  progress.js        POST  Lernstand und Tageswerte speichern
+  claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting
+  game.js            GET/POST Meeting-Spiel (Ziehen, Challenge, Tipps, Rangliste)
+  push.js, cron.js         Erinnerungen
+  _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik,
+                           Test-Sheet, Startliste Jugendwörter
+src/
+  lib/               Stapel, SM-2, Kartenauswahl, Antwortprüfung, Filter, Statistik, Sync
+  screens/           Start, Sitzung, Meeting, Zufallswort, Statistik, Einstellungen, Anmeldung
+scripts/             Erzeugung der App-Icons (icon.svg)
+tests/               Unit-Tests (Vitest)
+```

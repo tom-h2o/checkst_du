@@ -1,0 +1,118 @@
+// Erinnerungen per Web-Push. Abos und Einstellungen liegen im Blatt
+// "Einstellungen" (Schluessel/Wert), damit kein weiterer Speicher noetig ist.
+import { createHash } from 'node:crypto'
+import { sendNotification } from 'web-push'
+import { TABS } from './schema.js'
+import { isoDate } from './rows.js'
+
+const TAB = TABS.einstellungen.title
+const SUB_PREFIX = 'push_abo_'
+
+export function vapid() {
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = process.env
+  return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
+}
+
+/** Liest alle Einstellungen als Map: Schluessel -> { row, value }. */
+export async function readSettings(store) {
+  const [rows] = await store.read([{ tab: TAB, range: 'A2:B' }])
+  const map = new Map()
+  rows.forEach((r, i) => {
+    const key = String(r[0] ?? '').trim()
+    if (key && !map.has(key)) map.set(key, { row: i + 2, value: String(r[1] ?? '') })
+  })
+  return map
+}
+
+export async function writeSettings(store, settings, values) {
+  const updates = []
+  const fresh = []
+  for (const [key, value] of Object.entries(values)) {
+    const existing = settings.get(key)
+    if (existing) updates.push({ tab: TAB, row: existing.row, values: [[key, String(value)]] })
+    else fresh.push([key, String(value)])
+  }
+  await store.write(updates)
+  await store.append(TAB, fresh)
+}
+
+export const subscriptionKey = (endpoint) =>
+  SUB_PREFIX + createHash('sha256').update(endpoint).digest('hex').slice(0, 12)
+
+export function reminderConfig(settings) {
+  const hour = Number(settings.get('erinnerung_stunde')?.value)
+  return {
+    enabled: settings.get('erinnerung_aktiv')?.value === 'ja',
+    hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 19,
+    tz: settings.get('zeitzone')?.value || 'Europe/Berlin',
+    lastSent: settings.get('erinnerung_zuletzt')?.value || '',
+  }
+}
+
+function subscriptions(settings) {
+  const list = []
+  for (const [key, { value }] of settings) {
+    if (!key.startsWith(SUB_PREFIX) || !value) continue
+    try {
+      list.push({ key, subscription: JSON.parse(value) })
+    } catch {
+      // unlesbarer Eintrag - ignorieren
+    }
+  }
+  return list
+}
+
+/** Datum (YYYY-MM-DD) und Stunde (0-23) in der angegebenen Zeitzone. */
+export function localNow(tz, now = new Date()) {
+  let zone = tz
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone })
+  } catch {
+    zone = 'Europe/Berlin'
+  }
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now)
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(now))
+  return { date, hour }
+}
+
+/** Sendet an alle Geraete; abgelaufene Abos werden aus dem Sheet entfernt. */
+export async function sendToAll(store, settings, message) {
+  const keys = vapid()
+  if (!keys) return { sent: 0, failed: 0, reason: 'vapid_missing' }
+  const subs = subscriptions(settings)
+  let sent = 0
+  let failed = 0
+  const expired = {}
+  await Promise.all(
+    subs.map(async ({ key, subscription }) => {
+      try {
+        await sendNotification(subscription, JSON.stringify(message), { vapidDetails: keys, TTL: 6 * 3600 })
+        sent++
+      } catch (err) {
+        failed++
+        if (err.statusCode === 404 || err.statusCode === 410) expired[key] = ''
+        else console.error('Push fehlgeschlagen:', err.statusCode, err.body || err.message)
+      }
+    }),
+  )
+  if (Object.keys(expired).length) await writeSettings(store, settings, expired)
+  return { sent, failed }
+}
+
+/** Zaehlt faellige Karten und noch nie abgefragte Vokabelkarten. */
+export async function workload(store, today, tabs = TABS) {
+  const cards = tabs.woerter
+  const [vokabeln, lernstand] = await store.read([
+    { tab: cards.title, range: 'A2:B' },
+    { tab: tabs.lernstand.title, range: 'A2:F' },
+  ])
+  const words = vokabeln.filter((r) => r[0] !== '' && r[0] != null && r[1]).length
+  let due = 0
+  let vocabCards = 0
+  for (const r of lernstand) {
+    vocabCards++
+    const date = isoDate(r[5])
+    if (date && date <= today) due++
+  }
+  return { due, fresh: Math.max(0, words * 2 - vocabCards) }
+}

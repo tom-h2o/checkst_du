@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { refresh, useStore } from './lib/store.js'
+import { unlockSpeech } from './lib/speech.js'
+import { Icon, Spinner } from './components/ui.jsx'
+import Login from './screens/Login.jsx'
+import Home from './screens/Home.jsx'
+import Session from './screens/Session.jsx'
+import Random from './screens/Random.jsx'
+import Meeting from './screens/Meeting.jsx'
+import Stats from './screens/Stats.jsx'
+import Settings from './screens/Settings.jsx'
+
+const TABS = [
+  { name: 'home', label: 'Lernen', icon: 'home' },
+  { name: 'stats', label: 'Statistik', icon: 'chart' },
+  { name: 'settings', label: 'Einstellungen', icon: 'settings' },
+]
+
+function useTheme() {
+  const theme = useStore((s) => s.settings.theme)
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && media.matches)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      const color = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
+}
+
+export default function App() {
+  useTheme()
+  const auth = useStore((s) => s.auth)
+  const [tab, setTab] = useState('home')
+  const [session, setSession] = useState(null) // { kind: 'vocab' | 'random' | 'meeting', extraNew?: boolean }
+
+  useEffect(() => {
+    refresh()
+  }, [])
+
+  // Im Tipp-Ereignis freischalten, sonst bleibt das automatische Vorlesen auf iOS stumm.
+  const start = (options) => {
+    unlockSpeech()
+    setSession(options)
+  }
+
+  let content
+  if (auth === 'unknown') {
+    content = (
+      <div className="flex h-full items-center justify-center text-ink-3">
+        <Spinner size={24} />
+      </div>
+    )
+  } else if (auth === 'needed') {
+    content = <Login />
+  } else if (session?.kind === 'meeting') {
+    content = <Meeting onClose={() => setSession(null)} />
+  } else if (session?.kind === 'random') {
+    content = <Random onClose={() => setSession(null)} />
+  } else if (session) {
+    content = (
+      <Session
+        key={session.run ?? 0}
+        options={session}
+        onClose={() => setSession(null)}
+        onRestart={(options) => setSession({ ...options, run: Date.now() })}
+      />
+    )
+  } else {
+    content = (
+      <div className="mx-auto flex h-full max-w-xl flex-col">
+        <main className="pt-safe flex-1 overflow-y-auto px-5 pb-6">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              {tab === 'home' && <Home onStart={start} onNavigate={setTab} />}
+              {tab === 'stats' && <Stats />}
+              {tab === 'settings' && <Settings />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+        <nav className="pb-safe grid grid-cols-3 border-t border-line bg-surface px-2 pt-2" aria-label="Hauptnavigation">
+          {TABS.map((t) => (
+            <button
+              key={t.name}
+              type="button"
+              onClick={() => setTab(t.name)}
+              aria-current={tab === t.name ? 'page' : undefined}
+              className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium ${tab === t.name ? 'text-accent' : 'text-ink-3'}`}
+            >
+              <Icon name={t.icon} size={22} />
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+    )
+  }
+
+  return <MotionConfig reducedMotion="user">{content}</MotionConfig>
+}

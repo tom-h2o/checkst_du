@@ -1,0 +1,399 @@
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { claude } from '../lib/api.js'
+import { today } from '../lib/dates.js'
+import { deckOf } from '../lib/decks.js'
+import { gradeLocal, gradeOffline } from '../lib/grade.js'
+import { QUALITY, schedule } from '../lib/sm2.js'
+import {
+  MODE, answerOf, buildVocabQueue, distractors, makeCloze, modeFor, promptOf, shuffle,
+} from '../lib/session.js'
+import { getState, recordAnswer, useStore } from '../lib/store.js'
+import { DEFAULT_FILTER, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
+import { Button, Icon, Meter, Spinner } from '../components/ui.jsx'
+import { useSpeak } from '../components/SpeakButton.jsx'
+import FlashCard from '../components/FlashCard.jsx'
+import { useVisibleArea } from '../lib/useVisibleArea.js'
+
+/** Eine falsch beantwortete Karte kommt nach so vielen anderen Karten wieder. */
+const RETRY_GAP = 3
+const LOCAL_FEEDBACK = {
+  accent: 'Achte auf die Akzente.',
+  article: 'Der Artikel gehört dazu.',
+  typo: 'Kleiner Tippfehler.',
+}
+
+/** Ergaenzt eine Karte um alles, was die Anzeige braucht. */
+function prepare(item, { vocab }, deck, flip) {
+  const wrong = flip || item.entry?.mode === MODE.type ? null : distractors(item, vocab, Math.random, deck.distractors)
+  // storedMode kommt in den Lernstand; beim Umdrehen bleibt dort die bisherige Abfrageart stehen.
+  const storedMode = flip ? item.entry?.mode || MODE.mc : modeFor(item, Boolean(wrong))
+  const mode = flip ? MODE.flip : storedMode
+  const side = item.recognize ? 'meaning' : 'term' // welche Seite der Karte die Antwort ist
+  const card = {
+    ...item,
+    mode,
+    storedMode,
+    prompt: promptOf(item),
+    answer: answerOf(item),
+    side,
+    label: item.word.term,
+    options: mode === MODE.mc ? shuffle([answerOf(item), ...wrong]) : null,
+  }
+
+  // Lueckensatz: bei jeder zweiten Abfrage steht statt der Bedeutung der
+  // Beispielsatz mit Luecke da, die Fassung in Standarddeutsch als Hilfe.
+  const cloze =
+    deck.cloze && side === 'term' && mode !== MODE.mc && (item.entry?.reps ?? 0) % 2 === 1
+      ? makeCloze(item.word.term, item.word.ex)
+      : null
+  if (!cloze) return card
+  return {
+    ...card,
+    prompt: cloze.text,
+    clue: item.word.exGloss,
+    caption: 'Lückensatz',
+    // Auch die im Satz gebeugte Form zaehlt als richtig.
+    accept: `${item.word.term} / ${cloze.match}`,
+  }
+}
+
+/** Sprache der Antwortseite einer Karte (fuer Eingabefeld und Auswahl). */
+const answerLang = (item, deck) => (item.side === 'term' ? deck.termLang : deck.meaningLang)
+
+function buildQueue({ kind, extraNew }) {
+  const { data, progress, days, settings, deck: deckId } = getState()
+  const deck = deckOf(deckId)
+  const date = today()
+  const filter = deck.filters ? filterOf(settings, deck.id) : DEFAULT_FILTER
+  const vocab = filterVocab(data.vocab, filter, deck)
+  // Falsche Antworten duerfen aus allen Woertern kommen, nur derbe bleiben weg, wenn ausgeblendet.
+  const pool = filterVocab(data.vocab, { ...DEFAULT_FILTER, hideCrude: filter.hideCrude }, deck)
+  const queue = buildVocabQueue({
+    vocab,
+    progress,
+    dirs: deck.dirs,
+    today: date,
+    newPerDay: newPerDayOf(settings, deck.id),
+    newToday: days[date]?.newCards ?? 0,
+    sessionSize: settings.sessionSize,
+    ignoreNewLimit: Boolean(extraNew),
+  })
+  return queue.items.map((item) => prepare(item, { ...data, vocab: pool }, deck, settings.flipDecks.includes(deck.id)))
+}
+
+const formatInterval = (days) =>
+  days < 30 ? `${days} ${days === 1 ? 'Tag' : 'Tage'}` : `${Math.round(days / 30)} Mon.`
+
+function RatingButton({ label, hint, primary, onClick }) {
+  return (
+    <Button variant={primary ? 'primary' : 'secondary'} className="min-w-0 flex-1 basis-0 flex-col !gap-0 !px-1 py-2" onClick={onClick}>
+      <span>{label}</span>
+      {hint && <span className="text-xs font-normal whitespace-nowrap opacity-75">{hint}</span>}
+    </Button>
+  )
+}
+
+function Summary({ stats, options, onClose, onRestart }) {
+  const more = buildQueue(options).length
+  const empty = stats.answered === 0
+  return (
+    <div className="pt-safe pb-safe mx-auto flex h-full max-w-xl flex-col px-6">
+      <div className="flex flex-1 flex-col justify-center">
+        <h1 className="font-serif text-4xl font-semibold tracking-tight">{empty ? 'Nichts zu tun' : 'Geschafft'}</h1>
+        <p className="mt-2 text-lg text-ink-2">
+          {empty
+            ? 'Im Moment ist hier nichts fällig.'
+            : `${stats.answered} ${stats.answered === 1 ? 'Karte' : 'Karten'}, davon ${stats.correct} gewusst.`}
+        </p>
+        {stats.missed.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-sm font-semibold text-ink-3">Morgen noch einmal</h2>
+            <ul className="mt-2 divide-y divide-line">
+              {stats.missed.map((m) => (
+                <li key={m.key} className="flex justify-between gap-4 py-2.5">
+                  <span className="font-medium">{m.label}</span>
+                  <span className="text-right text-ink-3">{m.meaning}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-3 py-4">
+        {more > 0 && !empty && (
+          <Button variant="secondary" onClick={() => onRestart(options)}>
+            Weiter lernen ({more})
+          </Button>
+        )}
+        <Button onClick={onClose}>Fertig</Button>
+      </div>
+    </div>
+  )
+}
+
+export default function Session({ options, onClose, onRestart }) {
+  const claudeOn = useStore((s) => s.data.claude)
+  const lang = useStore((s) => s.settings.lang)
+  const autoSpeak = useStore((s) => s.settings.autoSpeak)
+  const [deck] = useState(() => deckOf(getState().deck)) // der Stapel steht fuer die Sitzung fest
+  const say = useSpeak()
+  const area = useVisibleArea()
+
+  const [queue, setQueue] = useState(() => buildQueue(options))
+  const [index, setIndex] = useState(0)
+  const [phase, setPhase] = useState(() => (queue.length ? 'ask' : 'done')) // ask | checking | result | done
+  const [result, setResult] = useState(null)
+  const [input, setInput] = useState('')
+  const [stats, setStats] = useState({ answered: 0, correct: 0, missed: [] })
+  const inputRef = useRef(null)
+  const attempt = useRef(0)
+
+  const item = queue[index]
+  const typing = item?.mode === MODE.type
+  const entryBase = item?.entry ?? { interval: 0, ef: 2.5, reps: 0 }
+  const intervalFor = (quality) => formatInterval(schedule(entryBase, quality, today()).interval)
+
+  // Vorgeschlagene Bewertung (Enter); bei Selbstbewertung gibt es keine.
+  const defaultQuality =
+    !result || result.verdict === 'wrong' ? QUALITY.again
+    : result.verdict === 'almost' ? QUALITY.hard
+    : result.verdict === 'self' ? null
+    : QUALITY.good
+
+  useEffect(() => {
+    if (typing && phase === 'ask') inputRef.current?.focus({ preventScroll: true })
+  }, [index, typing, phase])
+
+  // Automatisch vorlesen: das Stichwort, sobald die Karte erscheint; in der
+  // Gegenrichtung und bei Verbformen erst die Aufloesung.
+  useEffect(() => {
+    if (!autoSpeak || !deck.autoSpeak || !item) return
+    const termIsPrompt = item.type === 'vocab' && item.recognize
+    if (phase === 'ask' && termIsPrompt) say(item.prompt)
+    if (phase === 'result' && !termIsPrompt) say(item.word.term)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, phase === 'result'])
+
+  function show(next) {
+    setResult(next)
+    setPhase('result')
+  }
+
+  async function submit(event) {
+    event?.preventDefault()
+    const given = input.trim()
+    if (phase !== 'ask' || !typing || !given) return
+
+    const expected = item.accept ?? item.answer
+    const local = gradeLocal(given, expected, { spanish: false })
+    if (local.verdict) return show({ verdict: local.verdict, given, feedback: LOCAL_FEEDBACK[local.reason] ?? '' })
+
+    // Ohne Claude: nachsichtige lokale Pruefung. Eine frei formulierte
+    // Erklaerung laesst sich so nicht beurteilen - dann vergleicht man selbst.
+    const withoutClaude = () => {
+      if (deck.selfGradeOffline && item.side === 'meaning') return show({ verdict: 'self', given, feedback: '' })
+      const fallback = gradeOffline(given, expected, { spanish: false })
+      show({ verdict: fallback.verdict, given, feedback: LOCAL_FEEDBACK[fallback.reason] ?? '' })
+    }
+    if (!deck.claudeGrades[item.side] || !claudeOn || !navigator.onLine) return withoutClaude()
+
+    const token = ++attempt.current
+    setPhase('checking')
+    try {
+      const r = await claude('evaluate', {
+        deck: deck.id,
+        direction: item.recognize ? 'recognize' : 'produce',
+        prompt: item.prompt,
+        expected,
+        answer: given,
+        pos: item.word.pos,
+        note: item.word.note,
+        lang,
+      })
+      if (token === attempt.current) show({ verdict: r.verdict, given, feedback: r.feedback })
+    } catch {
+      if (token === attempt.current) withoutClaude()
+    }
+  }
+
+  const giveUp = () => phase === 'ask' && show({ verdict: 'wrong', given: '', feedback: '' })
+
+  // Abfrageart "Karte umdrehen": Loesung ansehen und sich selbst bewerten.
+  const flipCard = () => phase === 'ask' && show({ verdict: 'self', given: '', feedback: '' })
+
+  const choose = (option) =>
+    phase === 'ask' && show({ verdict: option === item.answer ? 'correct' : 'wrong', given: option, feedback: '' })
+
+  function rate(quality) {
+    if (phase !== 'result') return
+    const known = quality >= 3
+    let nextQueue = queue
+
+    if (!item.retry) {
+      // "Als richtig werten" ueberstimmt ein falsches Urteil.
+      const verdict = !known ? 'wrong' : result.verdict === 'wrong' ? 'correct' : result.verdict
+      recordAnswer({ item, quality, verdict, mode: item.storedMode ?? item.mode, word: item.label })
+      setStats((s) => ({
+        answered: s.answered + 1,
+        correct: s.correct + (known ? 1 : 0),
+        missed: known
+          ? s.missed
+          : [...s.missed, { key: `${item.id}|${item.dir}`, label: item.label, meaning: item.type === 'vocab' ? item.word.meaning : item.answer }],
+      }))
+    }
+    if (!known) {
+      const again = { ...item, retry: true, options: item.options && shuffle(item.options) }
+      const at = Math.min(queue.length, index + 1 + RETRY_GAP)
+      nextQueue = [...queue.slice(0, at), again, ...queue.slice(at)]
+      setQueue(nextQueue)
+    }
+
+    attempt.current++
+    setResult(null)
+    setInput('')
+    if (index + 1 >= nextQueue.length) {
+      inputRef.current?.blur()
+      setPhase('done')
+      return
+    }
+    // Fokus noch im Tipp-Ereignis setzen, sonst oeffnet iOS die Tastatur nicht.
+    if (nextQueue[index + 1].mode === MODE.type) inputRef.current?.focus({ preventScroll: true })
+    else inputRef.current?.blur()
+    setIndex(index + 1)
+    setPhase('ask')
+  }
+
+  // Enter dreht eine Karte um bzw. uebernimmt nach der Aufloesung die
+  // vorgeschlagene Bewertung.
+  useEffect(() => {
+    const flipping = phase === 'ask' && item?.mode === MODE.flip
+    if (phase !== 'result' && !flipping) return
+    const onKey = (event) => {
+      if (event.key !== 'Enter' || event.target.closest?.('button')) return
+      if (flipping) return flipCard()
+      if (defaultQuality == null) return
+      event.preventDefault()
+      rate(defaultQuality)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (phase === 'done') return <Summary stats={stats} options={options} onClose={onClose} onRestart={onRestart} />
+
+  const asking = phase === 'ask' || phase === 'checking'
+  const showInput = typing && asking
+  const mc = item.mode === MODE.mc
+
+  return (
+    <div className="fixed inset-x-0 bg-bg" style={{ top: area.top, height: area.height }}>
+      <div className="mx-auto flex h-full max-w-xl flex-col">
+        <header className="pt-safe flex items-center gap-4 px-4 pb-2">
+          <button type="button" onClick={onClose} aria-label="Sitzung beenden" className="flex size-10 items-center justify-center rounded-full text-ink-2 active:bg-raised">
+            <Icon name="close" />
+          </button>
+          <Meter className="flex-1" value={index / queue.length} label="Fortschritt der Sitzung" />
+          <span className="w-12 text-right text-sm text-ink-3 tabular-nums">{index + 1}/{queue.length}</span>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${index}`}
+              initial={{ opacity: 0, x: 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -28 }}
+              transition={{ duration: 0.2 }}
+              onClick={item.mode === MODE.flip && phase === 'ask' ? flipCard : undefined}
+            >
+              <FlashCard item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <footer className="pb-safe px-5 pt-2">
+          {/* Das Eingabefeld bleibt die ganze Sitzung im DOM, damit der Fokus
+              (und auf dem iPhone die Tastatur) von Karte zu Karte erhalten bleibt. */}
+          <form onSubmit={submit} className={showInput ? 'space-y-3' : 'pointer-events-none absolute size-0 overflow-hidden opacity-0'} aria-hidden={!showInput}>
+            <div className="flex gap-2">
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => asking && setInput(e.target.value)}
+                readOnly={phase === 'checking'}
+                tabIndex={showInput ? 0 : -1}
+                lang={answerLang(item, deck)}
+                placeholder={deck.placeholder[item.side]}
+                aria-label={deck.answerLabel[item.side]}
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                className="h-12 min-w-0 flex-1 rounded-2xl border border-line bg-surface px-4 text-lg outline-none focus:border-accent"
+              />
+              <Button type="submit" disabled={!input.trim() || phase === 'checking'} className="min-w-24">
+                {phase === 'checking' ? <Spinner /> : 'Prüfen'}
+              </Button>
+            </div>
+            <button type="button" onClick={giveUp} disabled={phase === 'checking'} className="w-full py-1 text-sm font-medium text-ink-3">
+              Weiß ich nicht
+            </button>
+          </form>
+
+          {item.mode === MODE.flip && asking && (
+            <Button variant="secondary" className="w-full" onClick={flipCard}>
+              Karte umdrehen
+            </Button>
+          )}
+
+          {mc && asking && (
+            <div className="grid gap-2">
+              {item.options.map((option) => (
+                <Button key={option} variant="outline" className="w-full justify-start text-left font-medium" onClick={() => choose(option)}>
+                  <span lang={answerLang(item, deck)}>{option}</span>
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {phase === 'result' && (
+            <div className="space-y-2">
+              {result.verdict === 'self' ? (
+                <div className="flex gap-2">
+                  <RatingButton label="Nochmal" hint={intervalFor(QUALITY.again)} onClick={() => rate(QUALITY.again)} />
+                  <RatingButton label="Schwer" hint={intervalFor(QUALITY.hard)} onClick={() => rate(QUALITY.hard)} />
+                  <RatingButton label="Gut" hint={intervalFor(QUALITY.good)} onClick={() => rate(QUALITY.good)} />
+                  <RatingButton label="Leicht" hint={intervalFor(QUALITY.easy)} onClick={() => rate(QUALITY.easy)} />
+                </div>
+              ) : item.retry || mc ? (
+                <Button className="w-full" onClick={() => rate(defaultQuality)}>
+                  Weiter <Icon name="arrow" size={18} />
+                </Button>
+              ) : result.verdict === 'wrong' ? (
+                <>
+                  <Button className="w-full" onClick={() => rate(QUALITY.again)}>
+                    Weiter <Icon name="arrow" size={18} />
+                  </Button>
+                  {result.given && (
+                    <button type="button" onClick={() => rate(QUALITY.hard)} className="w-full py-1 text-sm font-medium text-ink-3">
+                      Als richtig werten
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="flex gap-2">
+                  {result.verdict === 'almost' && <RatingButton label="Nochmal" hint={intervalFor(QUALITY.again)} onClick={() => rate(QUALITY.again)} />}
+                  <RatingButton label="Schwer" hint={intervalFor(QUALITY.hard)} primary={result.verdict === 'almost'} onClick={() => rate(QUALITY.hard)} />
+                  <RatingButton label="Gut" hint={intervalFor(QUALITY.good)} primary={result.verdict === 'correct'} onClick={() => rate(QUALITY.good)} />
+                  {result.verdict === 'correct' && <RatingButton label="Leicht" hint={intervalFor(QUALITY.easy)} onClick={() => rate(QUALITY.easy)} />}
+                </div>
+              )}
+            </div>
+          )}
+        </footer>
+      </div>
+    </div>
+  )
+}

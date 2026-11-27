@@ -1,0 +1,366 @@
+// Zustand der App: Daten aus dem Sheet, Lernstand, Einstellungen. Alles wird
+// sofort im Geraet gespeichert (offline nutzbar) und im Hintergrund mit dem
+// Sheet abgeglichen.
+import { useSyncExternalStore } from 'react'
+import { ApiError, api, setPassword } from './api.js'
+import { today } from './dates.js'
+import { DECKS, DECK_LIST, PRIMARY_DECK } from './decks.js'
+import { applyAnswer, cardKey } from './session.js'
+
+const PREFIX = 'checkstdu.'
+// Bis zur Trennung lief die App unter Repaso: Gespeichertes einmalig uebernehmen,
+// damit niemand nach dem Umzug abgemeldet ist oder Antworten verliert.
+const OLD_PREFIX = 'repaso.'
+
+function adoptOldStorage() {
+  try {
+    if (localStorage.getItem(`${PREFIX}migrated`)) return
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(OLD_PREFIX) && localStorage.getItem(PREFIX + key.slice(OLD_PREFIX.length)) === null) {
+        localStorage.setItem(PREFIX + key.slice(OLD_PREFIX.length), localStorage.getItem(key))
+      }
+    }
+    localStorage.setItem(`${PREFIX}migrated`, '1')
+  } catch {
+    // Speicher nicht erreichbar - dann gibt es auch nichts zu uebernehmen.
+  }
+}
+adoptOldStorage()
+
+const load = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(PREFIX + key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const save = (key, value) => {
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify(value))
+  } catch {
+    // Speicher voll oder gesperrt (privater Modus) - die App laeuft weiter.
+  }
+}
+
+export const DEFAULT_SETTINGS = {
+  newPerDay: 10,
+  sessionSize: 20,
+  theme: 'system',
+  autoSpeak: true,
+  speechRate: 'normal', // normal | slow
+  flipDecks: [], // Stapel, in denen Karten nur umgedreht und selbst bewertet werden
+  silentOverride: false, // beim Antippen den Stummschalter des iPhones umgehen (Test)
+  newPerDayByDeck: {}, // je Stapel; ohne Eintrag gilt newPerDay
+  filters: {}, // je Stapel, siehe lib/filters.js
+}
+
+const EMPTY_DATA = { vocab: [], claude: false, fetchedAt: null }
+const EMPTY_DIRTY = { cards: [], days: [] }
+
+// Je Stapel getrennt gespeichert; alles andere gilt fuer die ganze App.
+const DECK_KEYS = ['data', 'progress', 'days', 'dirty', 'tips', 'game']
+const GLOBAL_KEYS = ['password', 'settings', 'deck', 'me', 'players']
+
+/** Solange der Server nichts anderes sagt: ein Nutzer, dem die App gehoert. */
+const OWNER = { name: '', owner: true }
+
+const deckKey = (deck, key) => DECKS[deck].storage + key
+
+/** Aeltere App-Versionen speicherten Vokabeln mit den Feldern es/en/de. */
+export function migrateData(data) {
+  const first = data.vocab?.[0]
+  if (!first || 'term' in first) return data
+  return {
+    ...data,
+    vocab: data.vocab.map(({ es, en, de, exEs, exEn, ...rest }) => ({
+      ...rest, term: es, meaning: en, hint: de, ex: exEs, exGloss: exEn,
+    })),
+  }
+}
+
+/** Die gespeicherten Daten eines Stapels. */
+function loadDeck(deck) {
+  return {
+    // EMPTY_DATA zuerst: aeltere gespeicherte Daten kennen neuere Felder noch nicht.
+    data: { ...EMPTY_DATA, ...migrateData(load(deckKey(deck, 'data'), EMPTY_DATA)) },
+    progress: load(deckKey(deck, 'progress'), {}),
+    days: load(deckKey(deck, 'days'), {}),
+    dirty: load(deckKey(deck, 'dirty'), EMPTY_DIRTY),
+    tips: load(deckKey(deck, 'tips'), {}),
+    // Stand des Meeting-Spiels vom Server (siehe api/_lib/game.js), auch die gezogenen Woerter
+    game: load(deckKey(deck, 'game'), null),
+    sync: { status: 'idle', message: '', lastSync: load(deckKey(deck, 'lastSync'), null) },
+  }
+}
+
+// Ein gespeicherter Stapel, den diese App nicht (mehr) hat, zaehlt nicht.
+const storedDeck = load('deck', PRIMARY_DECK)
+const initialDeck = DECK_LIST.some((d) => d.id === storedDeck) ? storedDeck : PRIMARY_DECK
+
+let state = {
+  auth: 'unknown', // unknown | ok | needed
+  authError: '',
+  password: load('password', ''),
+  settings: { ...DEFAULT_SETTINGS, ...load('settings', {}) },
+  deck: initialDeck, // aktiver Stapel; data, progress, days, dirty, tips, sync gehoeren zu ihm
+  me: load('me', OWNER), // angemeldeter Nutzer: { name, owner }
+  players: load('players', []), // Namen aller Nutzer (Meeting-Spiel) // ob der Server ein Sheet dafuer hat
+  ...loadDeck(initialDeck),
+}
+setPassword(state.password)
+
+const listeners = new Set()
+
+function set(patch) {
+  state = { ...state, ...patch }
+  for (const key of GLOBAL_KEYS) if (key in patch) save(key, state[key])
+  for (const key of DECK_KEYS) if (key in patch) save(deckKey(state.deck, key), state[key])
+  listeners.forEach((fn) => fn())
+}
+
+const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn))
+
+export const useStore = (selector = (s) => s) => useSyncExternalStore(subscribe, () => selector(state))
+export const getState = () => state
+
+const setSync = (patch) => set({ sync: { ...state.sync, ...patch } })
+
+// Lesen und Schreiben fuer einen bestimmten Stapel, auch wenn er gerade
+// nicht der aktive ist (z. B. wenn eine Uebertragung noch laeuft).
+const readDeck = (deck, key, fallback) => (deck === state.deck ? state[key] : load(deckKey(deck, key), fallback))
+const writeDeck = (deck, key, value) => (deck === state.deck ? set({ [key]: value }) : save(deckKey(deck, key), value))
+
+/**
+ * Serverstand uebernehmen. Lokale Eintraege bleiben, wenn sie noch nicht
+ * gesendet wurden oder neuer sind als der Serverstand (eine Antwort kann
+ * waehrend des Abrufs dazugekommen sein).
+ */
+export function mergeRemote(local, remote, dirtyKeys, keyOf, localIsNewer = () => false) {
+  const merged = {}
+  for (const item of remote) {
+    const key = keyOf(item)
+    merged[key] = local[key] && localIsNewer(local[key], item) ? local[key] : item
+  }
+  for (const key of dirtyKeys) {
+    if (local[key]) merged[key] = local[key]
+  }
+  return merged
+}
+
+export async function refresh() {
+  const deck = state.deck
+  setSync({ status: 'syncing', message: '' })
+  try {
+    const remote = await api('data')
+    set({ auth: 'ok', authError: '', me: remote.me ?? OWNER, players: remote.players ?? [] })
+    // Wurde inzwischen der Stapel gewechselt, laedt dieser seine Daten selbst.
+    if (deck !== state.deck) return true
+    set({
+      data: {
+        vocab: remote.vocab,
+        claude: remote.claude,
+        fetchedAt: Date.now(),
+      },
+      progress: mergeRemote(state.progress, remote.progress, state.dirty.cards, (p) => cardKey(p.id, p.dir), (mine, theirs) => mine.ts > theirs.ts),
+      days: mergeRemote(state.days, remote.days, state.dirty.days, (d) => d.date, (mine, theirs) => mine.reviews > theirs.reviews),
+    })
+    save(deckKey(deck, 'lastSync'), Date.now())
+    setSync({ status: 'idle', lastSync: Date.now() })
+    flushAll()
+    loadGame()
+    return true
+  } catch (err) {
+    handleError(err, deck)
+    return false
+  }
+}
+
+function handleError(err, deck = state.deck) {
+  const known = Boolean(state.data.fetchedAt)
+  if (err instanceof ApiError && err.status === 401) {
+    set({ auth: 'needed', authError: state.password ? 'Der Zugangscode ist falsch.' : '' })
+    setSync({ status: 'idle' })
+  } else if (err instanceof ApiError && err.code === 'offline') {
+    // Mit gespeicherten Daten kann offline weitergelernt werden.
+    if (state.auth === 'unknown') set({ auth: known ? 'ok' : 'needed' })
+    setSync({ status: 'offline', message: 'Offline – Änderungen werden später übertragen.' })
+  } else {
+    if (state.auth === 'unknown') set({ auth: known ? 'ok' : 'needed', authError: err.message })
+    setSync({ status: 'error', message: err.message })
+  }
+}
+
+export async function login(password) {
+  setPassword(password)
+  set({ password, authError: '' })
+  return refresh()
+}
+
+export function logout() {
+  setPassword('')
+  for (const deck of Object.keys(DECKS)) {
+    for (const key of [...DECK_KEYS, 'lastSync']) {
+      try {
+        localStorage.removeItem(PREFIX + deckKey(deck, key))
+      } catch {
+        // Speicher nicht erreichbar - nichts zu loeschen
+      }
+    }
+  }
+  set({ password: '', auth: 'needed', me: OWNER, players: [], ...loadDeck(state.deck) })
+}
+
+/** Wechselt den aktiven Stapel und laedt dessen gespeicherte Daten. */
+export function switchDeck(deck) {
+  if (!DECK_LIST.some((d) => d.id === deck) || deck === state.deck) return
+  save('deck', deck)
+  state = { ...state, deck, ...loadDeck(deck) }
+  listeners.forEach((fn) => fn())
+  refresh()
+}
+
+let flushing = false
+let again = false
+
+/** Sendet die noch nicht uebertragenen Karten und Tageswerte eines Stapels. */
+async function flushDeck(deck) {
+  const { cards, days } = readDeck(deck, 'dirty', EMPTY_DIRTY)
+  if (cards.length === 0 && days.length === 0) return
+
+  const progress = readDeck(deck, 'progress', {})
+  const dayLog = readDeck(deck, 'days', {})
+  const sentCards = cards.map((key) => progress[key]).filter(Boolean)
+  const sentDays = days.map((date) => ({ date, ...dayLog[date] }))
+  await api('progress', { method: 'POST', body: { deck, cards: sentCards, days: sentDays } })
+
+  // Nur abhaken, was seit dem Absenden nicht erneut geaendert wurde.
+  const nowDirty = readDeck(deck, 'dirty', EMPTY_DIRTY)
+  const nowProgress = readDeck(deck, 'progress', {})
+  const nowDays = readDeck(deck, 'days', {})
+  writeDeck(deck, 'dirty', {
+    cards: nowDirty.cards.filter((key) => {
+      const sent = sentCards.find((c) => cardKey(c.id, c.dir) === key)
+      return !sent || nowProgress[key]?.ts !== sent.ts
+    }),
+    days: nowDirty.days.filter((date) => {
+      const sent = sentDays.find((d) => d.date === date)
+      return !sent || nowDays[date]?.reviews !== sent.reviews
+    }),
+  })
+  save(deckKey(deck, 'lastSync'), Date.now())
+  if (deck === state.deck) setSync({ status: 'idle', message: '', lastSync: Date.now() })
+}
+
+/**
+ * Uebertraegt Ausstehendes ans Sheet - zuerst den aktiven Stapel, dann die
+ * uebrigen (dort kann etwas liegen, wenn offline gewechselt wurde).
+ */
+export async function flushAll() {
+  if (flushing) {
+    again = true
+    return
+  }
+  flushing = true
+  try {
+    // Nur die Stapel dieser App: Reste eines frueheren Stapels im Speicher bleiben liegen.
+    const order = [state.deck, ...DECK_LIST.map((d) => d.id).filter((d) => d !== state.deck)]
+    for (const deck of order) await flushDeck(deck)
+  } catch (err) {
+    handleError(err)
+  } finally {
+    flushing = false
+    if (again) {
+      again = false
+      flushAll()
+    }
+  }
+}
+
+/**
+ * Verbucht eine Antwort: Lernstand fortschreiben, Tageswerte erhoehen,
+ * lokal speichern und Uebertragung anstossen.
+ */
+export function recordAnswer({ item, quality, verdict, mode, word }) {
+  const date = today()
+  const key = cardKey(item.id, item.dir)
+  const previous = state.progress[key] ?? null
+  const entry = applyAnswer(previous, {
+    id: item.id,
+    dir: item.dir,
+    quality,
+    verdict,
+    mode,
+    word,
+    today: date,
+    now: new Date().toISOString(),
+  })
+  const day = state.days[date] ?? { reviews: 0, correct: 0, newCards: 0 }
+  const nextDay = {
+    reviews: day.reviews + 1,
+    correct: day.correct + (quality >= 3 ? 1 : 0),
+    newCards: day.newCards + (previous || item.type !== 'vocab' ? 0 : 1),
+  }
+  set({
+    progress: { ...state.progress, [key]: entry },
+    days: { ...state.days, [date]: nextDay },
+    dirty: {
+      cards: state.dirty.cards.includes(key) ? state.dirty.cards : [...state.dirty.cards, key],
+      days: state.dirty.days.includes(date) ? state.dirty.days : [...state.dirty.days, date],
+    },
+  })
+  flushAll()
+  return entry
+}
+
+export const updateSettings = (patch) => set({ settings: { ...state.settings, ...patch } })
+
+export const saveTip = (id, tip) => set({ tips: { ...state.tips, [id]: tip } })
+
+/** Laedt den Stand des Meeting-Spiels; ohne Netz bleibt der zuletzt bekannte stehen. */
+export async function loadGame() {
+  const deck = state.deck
+  try {
+    const game = await api('game')
+    if (deck === state.deck) set({ game })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Zug im Meeting-Spiel (ziehen, Wort festlegen, abhaken, tippen; als Besitzer
+ * auch den Wortfilter setzen). Der Server antwortet mit dem neuen Stand. Bei
+ * einem Fehler wird der Stand neu geladen - meist hat ein Kollege gerade
+ * etwas geaendert (z. B. selbst gezogen).
+ */
+export async function gameAction(body) {
+  try {
+    const game = await api('game', { method: 'POST', body })
+    set({ game })
+    return game
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) loadGame()
+    throw err
+  }
+}
+
+export function clearLocalCache() {
+  set({ data: EMPTY_DATA, progress: {}, days: {}, dirty: EMPTY_DIRTY, tips: {} })
+  return refresh()
+}
+
+const STALE_MS = 5 * 60 * 1000
+
+// Wieder online: Ausstehendes uebertragen. App kommt in den Vordergrund:
+// neue Vokabeln aus dem Sheet holen, wenn der letzte Abruf etwas her ist.
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => flushAll())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAll()
+    else if (state.auth === 'ok' && Date.now() - (state.data.fetchedAt ?? 0) > STALE_MS) refresh()
+  })
+}

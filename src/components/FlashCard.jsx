@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
+import { claude } from '../lib/api.js'
+import WordTags from './WordTags.jsx'
+import { normalize } from '../lib/grade.js'
+import { PROBLEM_ERRORS } from '../lib/session.js'
+import { saveTip, useStore } from '../lib/store.js'
+import { Icon, Spinner } from './ui.jsx'
+import SpeakButton from './SpeakButton.jsx'
+
+const VERDICT = {
+  correct: { label: 'Richtig', icon: 'check', tone: 'bg-good-soft text-good' },
+  almost: { label: 'Fast richtig', icon: 'almost', tone: 'bg-warn-soft text-warn' },
+  wrong: { label: 'Falsch', icon: 'close', tone: 'bg-bad-soft text-bad' },
+  // Ohne Claude laesst sich eine freie Erklaerung nur selbst beurteilen.
+  self: { label: 'Vergleiche selbst', icon: null, tone: 'bg-raised text-ink-2' },
+  // Nur ansehen (Zufallsmodus): keine Bewertung.
+  browse: null,
+}
+
+function CardFront({ item, deck }) {
+  const [showGerman, setShowGerman] = useState(false)
+  const german = item.type === 'vocab' ? item.word.hint : ''
+  // Das Stichwort selbst ist vorlesbar; die Bedeutung als Frage nicht.
+  const promptIsTerm = item.side !== 'term' && !item.clue
+  const long = item.prompt.length > 22
+  return (
+    <>
+      <div className="flex items-center justify-between text-xs font-medium text-ink-3">
+        <span>{item.caption ?? deck.dirLabel[item.dir]}</span>
+        {item.retry ? (
+          <span className="rounded-full bg-raised px-2.5 py-1">Nochmal</span>
+        ) : item.isNew ? (
+          <span className="rounded-full bg-accent-soft px-2.5 py-1 text-ink">Neu</span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
+        <p
+          className={`font-serif font-semibold tracking-tight break-words ${long ? 'text-2xl leading-snug' : 'text-4xl'}`}
+          lang={promptIsTerm ? deck.termLang : deck.meaningLang}
+        >
+          {item.prompt}
+        </p>
+        {promptIsTerm && <SpeakButton text={item.prompt} lang={deck.termLang} className="mt-1" />}
+        {item.clue && (
+          <p className="mt-3 text-sm text-ink-3" lang={deck.meaningLang}>
+            {item.clue}
+          </p>
+        )}
+        {item.word.pos && <p className="mt-2 text-sm text-ink-3">{item.word.pos}</p>}
+      </div>
+
+      {german && (
+        <div className="flex min-h-9 items-center justify-center">
+          {showGerman ? (
+            <p className="text-ink-2" lang="de">{german}</p>
+          ) : (
+            <button type="button" onClick={() => setShowGerman(true)} className="rounded-full px-3 py-1.5 text-sm font-medium text-ink-3 active:bg-raised">
+              Deutsch zeigen
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+function CardBack({ item, result, claudeOn, lang, deck }) {
+  const cachedTip = useStore((s) => (item.type === 'vocab' ? s.tips[item.id] : undefined))
+  const [example, setExample] = useState(null)
+  const [busy, setBusy] = useState('') // '' | 'sentence' | 'mnemonic'
+  const [error, setError] = useState('')
+  const autoTip = useRef(false)
+
+  const word = item.word
+  const verdict = VERDICT[result.verdict]
+  const isVocab = item.type === 'vocab'
+  const shownExample = example ?? (isVocab && word.ex ? { text: word.ex, gloss: word.exGloss } : null)
+  const showTip = cachedTip && result.verdict !== 'correct'
+
+  async function run(action, payload, onDone) {
+    setBusy(action)
+    setError('')
+    try {
+      onDone(await claude(action, { deck: deck.id, ...payload, lang }))
+    } catch (err) {
+      setError(err.code === 'offline' ? 'Dafür brauchst du eine Internetverbindung.' : err.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const newSentence = () =>
+    run('sentence', { term: word.term, meaning: word.meaning, pos: word.pos, note: word.note, ex: shownExample?.text ?? '' }, setExample)
+
+  const fetchTip = () =>
+    run(
+      'mnemonic',
+      { term: word.term, meaning: word.meaning, hint: word.hint, pos: word.pos, note: word.note, wrong: result.verdict === 'wrong' ? result.given : '' },
+      (r) => saveTip(item.id, r.tip),
+    )
+
+  // Wiederholt falsche Woerter bekommen die Eselsbruecke ohne Nachfrage.
+  useEffect(() => {
+    const repeated = (item.entry?.errors ?? 0) + 1 >= PROBLEM_ERRORS
+    if (!isVocab || !claudeOn || cachedTip || autoTip.current) return
+    if (result.verdict === 'wrong' && repeated && !item.retry) {
+      autoTip.current = true
+      fetchTip()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result.verdict])
+
+  const differs = result.given && normalize(result.given) !== normalize(item.answer)
+
+  return (
+    <>
+      {verdict && (
+        <div className={`flex items-center gap-2 self-start rounded-full px-3 py-1.5 text-sm font-semibold ${verdict.tone}`}>
+          {verdict.icon && <Icon name={verdict.icon} size={16} />}
+          {verdict.label}
+        </div>
+      )}
+
+      <div className="py-5">
+        {isVocab ? (
+          <>
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-serif text-3xl font-semibold tracking-tight break-words" lang={deck.termLang}>{word.term}</p>
+              <span className="flex shrink-0">
+                <SpeakButton text={word.term} lang={deck.termLang} />
+              </span>
+            </div>
+            <p className="mt-1 text-lg text-ink-2" lang={deck.meaningLang}>{word.meaning}</p>
+            {word.hint && <p className="text-sm text-ink-3" lang="de">{word.hint}</p>}
+            <WordTags word={word} deck={deck} />
+            {word.note && <p className="mt-3 text-sm text-ink-2">{word.note}</p>}
+          </>
+        ) : null}
+        {differs && (
+          <p className="mt-3 text-sm text-ink-3">
+            Deine Antwort: <span className="text-ink-2">{result.given}</span>
+          </p>
+        )}
+        {result.feedback && <p className="mt-2 text-sm text-ink-2">{result.feedback}</p>}
+      </div>
+
+      {shownExample && (
+        <div className="flex items-start justify-between gap-2 border-t border-line pt-4">
+          <div>
+            <p lang={deck.termLang}>{shownExample.text}</p>
+            <p className="mt-0.5 text-sm text-ink-3" lang={deck.meaningLang}>{shownExample.gloss}</p>
+          </div>
+          <span className="-mt-1.5 flex shrink-0">
+            <SpeakButton text={shownExample.text} lang={deck.termLang} />
+          </span>
+        </div>
+      )}
+
+      {showTip && (
+        <p className="mt-4 flex gap-2 rounded-2xl bg-accent-soft p-3 text-sm">
+          <Icon name="bulb" size={18} className="mt-0.5 shrink-0 text-accent" />
+          <span>{cachedTip}</span>
+        </p>
+      )}
+
+      {isVocab && claudeOn && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" disabled={Boolean(busy)} onClick={newSentence} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-medium text-ink-2 active:bg-raised disabled:opacity-50">
+            {busy === 'sentence' ? <Spinner size={14} /> : <Icon name="spark" size={16} />} Neuer Beispielsatz
+          </button>
+          {!showTip && result.verdict !== 'correct' && (
+            <button type="button" disabled={Boolean(busy)} onClick={fetchTip} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-medium text-ink-2 active:bg-raised disabled:opacity-50">
+              {busy === 'mnemonic' ? <Spinner size={14} /> : <Icon name="bulb" size={16} />} Eselsbrücke
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p role="alert" className="mt-3 text-sm text-bad">{error}</p>}
+    </>
+  )
+}
+
+/**
+ * Karteikarte mit Vorder- und Rueckseite. Sobald `result` gesetzt ist, klappt
+ * sie um und zeigt die Aufloesung.
+ *
+ * @param {object} props.item    Karte mit prompt, answer, side und word
+ * @param {{ verdict: keyof typeof VERDICT, given?: string, feedback?: string } | null} props.result
+ */
+export default function FlashCard({ item, result, claudeOn, lang, deck }) {
+  const flipped = Boolean(result)
+  const face = 'flip-face flex min-h-64 flex-col rounded-3xl bg-surface p-6 shadow-card'
+  return (
+    <div style={{ perspective: 1400 }}>
+      <motion.div
+        className="flip grid"
+        initial={false}
+        animate={{ rotateY: flipped ? 180 : 0 }}
+        transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+      >
+        <div className={face} aria-hidden={flipped} style={{ pointerEvents: flipped ? 'none' : 'auto' }}>
+          <CardFront item={item} deck={deck} />
+        </div>
+        <div className={`${face} flip-back`} aria-hidden={!flipped} style={{ pointerEvents: flipped ? 'auto' : 'none' }}>
+          {result && <CardBack item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />}
+        </div>
+      </motion.div>
+    </div>
+  )
+}

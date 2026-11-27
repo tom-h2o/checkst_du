@@ -1,0 +1,131 @@
+@import 'tailwindcss';
+
+/* Farben als Variablen: eine Akzentfarbe, warme Neutraltoene, Statusfarben
+   nur fuer richtig / fast / falsch. Dark Mode tauscht nur die Variablen. */
+:root {
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --raised: #f3efea;
+  --line: #e7e1d9;
+  --ink: #1f1b16;
+  --ink-2: #5c544a;
+  --ink-3: #8a8175;
+  --accent: #6d28d9;
+  --accent-ink: #ffffff;
+  --accent-soft: #f0eafd;
+  --good: #1f7a4d;
+  --good-soft: #e4f3ea;
+  --warn: #8a5a00;
+  --warn-soft: #fbf1d9;
+  --bad: #b42318;
+  --bad-soft: #fbe9e7;
+  /* Stufen einer Farbe fuer geordnete Mengen (hell = wenig gefestigt) */
+  --seq-1: #d7c8f8;
+  --seq-2: #a686ec;
+  --seq-3: #6d28d9;
+  --shadow: 0 1px 2px rgb(31 27 22 / 0.04), 0 8px 24px rgb(31 27 22 / 0.06);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #141210;
+  --surface: #1e1b18;
+  --raised: #29251f;
+  --line: #332e27;
+  --ink: #f3eee7;
+  --ink-2: #b9b0a3;
+  --ink-3: #857c70;
+  --accent: #b69df8;
+  --accent-ink: #1b1035;
+  --accent-soft: #2c2247;
+  --good: #5cc48d;
+  --good-soft: #173325;
+  --warn: #e2b341;
+  --warn-soft: #3a2e12;
+  --bad: #f2857a;
+  --bad-soft: #3d1c18;
+  --seq-1: #3d2f66;
+  --seq-2: #7459bd;
+  --seq-3: #b69df8;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-seq-1: var(--seq-1);
+  --color-seq-2: var(--seq-2);
+  --color-seq-3: var(--seq-3);
+  --shadow-card: var(--shadow);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Karte umklappen: beide Seiten liegen uebereinander. */
+.flip {
+  transform-style: preserve-3d;
+}
+
+.flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-back {
+  transform: rotateY(180deg);
+}
+
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
