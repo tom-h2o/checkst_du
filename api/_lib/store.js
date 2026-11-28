@@ -66,22 +66,32 @@ function createGoogleStore() {
   const id = process.env[SHEET_ENV]
   if (!id) throw new ConfigError(`${SHEET_ENV} fehlt.`)
 
+  // Google begrenzt die Anfragen pro Minute. Eine abgewiesene Anfrage (429) wurde
+  // nicht ausgefuehrt und laesst sich gefahrlos wiederholen; bei Serverfehlern
+  // gilt das nur fuers Lesen - ein Anhaengen koennte sonst doppelt ankommen.
+  const RETRY_WAIT = [400, 1200]
+
   async function call(path, { method = 'GET', body } = {}) {
-    const res = await fetch(`${API}/${id}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${await accessToken()}`,
-        ...(body ? { 'content-type': 'application/json' } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-    const json = await res.json().catch(() => ({}))
-    if (!res.ok) {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`${API}/${id}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${await accessToken()}`,
+          ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      const json = await res.json().catch(() => ({}))
+      if (res.ok) return json
+      const retry = res.status === 429 || (method === 'GET' && res.status >= 500)
+      if (retry && attempt < RETRY_WAIT.length) {
+        await new Promise((done) => setTimeout(done, RETRY_WAIT[attempt]))
+        continue
+      }
       const err = new Error(`Google Sheets ${res.status}: ${json.error?.message || res.statusText}`)
       err.status = res.status
       throw err
     }
-    return json
   }
 
   return {
@@ -120,6 +130,20 @@ function createGoogleStore() {
       await call(`/values/${encodeURIComponent(a1(tab, 'A1'))}:append?${query}`, {
         method: 'POST',
         body: { values: rows },
+      })
+    },
+
+    /** Leert Bereiche (z. B. alle Datenzeilen eines Blatts). */
+    async clear(ranges) {
+      if (ranges.length === 0) return
+      await call('/values:batchClear', { method: 'POST', body: { ranges: ranges.map((r) => a1(r.tab, r.range)) } })
+    },
+
+    async deleteTabs(sheetIds) {
+      if (sheetIds.length === 0) return
+      await call(':batchUpdate', {
+        method: 'POST',
+        body: { requests: sheetIds.map((sheetId) => ({ deleteSheet: { sheetId } })) },
       })
     },
 

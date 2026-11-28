@@ -2,8 +2,9 @@
 // "Einstellungen" (Schluessel/Wert), damit kein weiterer Speicher noetig ist.
 import { createHash } from 'node:crypto'
 import { sendNotification } from 'web-push'
-import { TABS } from './schema.js'
+import { TABS, USER_COLUMN, dataRange, ownsRow } from './schema.js'
 import { isoDate } from './rows.js'
+import { usersFromRows } from './users.js'
 
 const TAB = TABS.einstellungen.title
 const SUB_PREFIX = 'push_abo_'
@@ -13,15 +14,20 @@ export function vapid() {
   return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
 }
 
-/** Liest alle Einstellungen als Map: Schluessel -> { row, value }. */
-export async function readSettings(store) {
-  const [rows] = await store.read([{ tab: TAB, range: 'A2:B' }])
+/** Zeilen des Blatts "Einstellungen" als Map: Schluessel -> { row, value }. */
+export function settingsFromRows(rows) {
   const map = new Map()
   rows.forEach((r, i) => {
     const key = String(r[0] ?? '').trim()
     if (key && !map.has(key)) map.set(key, { row: i + 2, value: String(r[1] ?? '') })
   })
   return map
+}
+
+/** Liest alle Einstellungen. */
+export async function readSettings(store) {
+  const [rows] = await store.read([{ tab: TAB, range: 'A2:B' }])
+  return settingsFromRows(rows)
 }
 
 export async function writeSettings(store, settings, values) {
@@ -99,17 +105,20 @@ export async function sendToAll(store, settings, message) {
   return { sent, failed }
 }
 
-/** Zaehlt faellige Karten und noch nie abgefragte Vokabelkarten. */
-export async function workload(store, today, tabs = TABS) {
-  const cards = tabs.woerter
-  const [vokabeln, lernstand] = await store.read([
-    { tab: cards.title, range: 'A2:B' },
-    { tab: tabs.lernstand.title, range: 'A2:F' },
+/** Zaehlt faellige Karten und noch nie abgefragte Vokabelkarten des Besitzers. */
+export async function workload(store, today) {
+  const [vokabeln, lernstand, nutzer] = await store.read([
+    { tab: TABS.woerter.title, range: 'A2:B' },
+    { tab: TABS.lernstand.title, range: dataRange(TABS.lernstand) },
+    { tab: TABS.nutzer.title, range: 'A2:B' },
   ])
   const words = vokabeln.filter((r) => r[0] !== '' && r[0] != null && r[1]).length
+  // Das Blatt teilen sich alle; die Erinnerung richtet sich nach den Zeilen des Besitzers.
+  const owner = usersFromRows(nutzer)[0]
   let due = 0
   let vocabCards = 0
   for (const r of lernstand) {
+    if (!String(r[0] ?? '').trim() || !ownsRow(r, USER_COLUMN.lernstand, owner)) continue
     vocabCards++
     const date = isoDate(r[5])
     if (date && date <= today) due++

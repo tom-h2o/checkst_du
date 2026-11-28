@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { refresh, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import { describeFilter, filterActive, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
-import { monthName, rankOf } from '../lib/meeting.js'
+import { monthName, rankOf, roundBadges } from '../lib/meeting.js'
 import { formatDay, today } from '../lib/dates.js'
 import { buildVocabQueue } from '../lib/session.js'
 import { summarize } from '../lib/stats.js'
@@ -44,34 +44,53 @@ function Tile({ label, value, unit, icon }) {
   )
 }
 
-function MeetingTeaser({ onStart }) {
-  const game = useStore((s) => s.game)
+function MeetingTeaser({ onStart, onRules }) {
+  // Ein gespeicherter Stand aus einer aelteren App-Version kennt noch keine Runden.
+  const game = useStore((s) => (s.game?.round ? s.game : null))
+  const round = game?.round
   const mine = game?.mine
   const hasDraw = Boolean(game?.draw)
-  // Im Team laeuft nur eine Challenge: Ist jemand anderes dran, wird gewartet (und getippt).
-  const busyWith = !mine && !hasDraw && game?.active && !game.active.mine ? game.active.player : null
   const others = (game?.players.length ?? 1) > 1
   const toTip = game?.targets.filter((t) => !t.myTip).length ?? 0
   const me = game?.board.find((p) => p.name === game.me)
+  const badges = roundBadges(game)
   const hint = mine
-    ? 'Deine aktuelle Challenge:'
-    : busyWith
-      ? `Gerade ist ${busyWith} dran. Sobald die Challenge abgehakt ist, kann wieder jemand ziehen.`
-      : 'Drei Wörter ziehen, eins aussuchen und im nächsten Meeting unauffällig unterbringen.'
-  const label = mine ? 'Challenge auswerten' : toTip > 0 ? 'Tippen' : hasDraw ? 'Auswahl ansehen' : busyWith ? 'Zum Spiel' : 'Drei Wörter ziehen'
+    ? round.trial ? 'Dein Wort für die Proberunde:' : 'Dein Wort für diese Runde:'
+    : round?.phase === 'closed'
+      ? 'Die Runde ist aufgelöst. Am Freitagnachmittag beginnt die nächste.'
+      : round?.phase === 'countdown'
+        ? 'Jemand hat sein Wort schon untergebracht – jetzt wird nur noch getippt.'
+        : 'Drei Wörter ziehen, eins aussuchen und im nächsten Meeting unauffällig unterbringen.'
+  const label = mine?.status === 'open' && round?.canSay
+    ? 'Wort abhaken'
+    : toTip > 0
+      ? 'Tippen'
+      : hasDraw
+        ? 'Auswahl ansehen'
+        : game?.canDraw
+          ? 'Drei Wörter ziehen'
+          : 'Zum Spiel'
+  const urgent = hasDraw || toTip > 0 || game?.canDraw || (mine?.status === 'open' && round?.canSay)
   return (
     <Section title="Meeting-Challenge" hint={hint}>
       {mine && <p className="-mt-1 mb-4 font-serif text-3xl font-semibold tracking-tight">{mine.word}</p>}
-      {toTip > 0 && (
-        <p className="mb-4 rounded-2xl bg-accent-soft px-4 py-2.5 text-sm">
-          {toTip === 1 ? 'Eine Challenge wartet' : `${toTip} Challenges warten`} auf deinen Tipp.
-        </p>
+      {badges.length > 0 && (
+        <ul className="mb-4 flex flex-wrap gap-1.5">
+          {badges.map((b) => (
+            <li key={b.key} className={`rounded-full px-3 py-1 text-xs font-medium ${b.strong ? 'bg-accent text-accent-ink' : 'bg-accent-soft text-ink'}`}>
+              {b.text}
+            </li>
+          ))}
+        </ul>
       )}
-      <Button variant={mine || hasDraw || toTip > 0 ? 'primary' : 'secondary'} className="w-full" onClick={onStart}>
+      <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={onStart}>
         <Icon name="chat" size={18} /> {label}
       </Button>
+      <button type="button" onClick={onRules} className="mt-3 block text-sm font-medium text-accent">
+        So wird gespielt – alle Regeln
+      </button>
       {others && me && (
-        <p className="mt-3 text-sm text-ink-3">
+        <p className="mt-1 text-sm text-ink-3">
           Platz {rankOf(game.board, me)} von {game.board.length} · {me.month} {me.month === 1 ? 'Punkt' : 'Punkte'} im {monthName(game.month)}
         </p>
       )}
@@ -190,7 +209,7 @@ export default function Home({ onStart, onNavigate }) {
       </div>
 
       {deck.meetingMode && data.vocab.length > 0 && (
-        <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} />
+        <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} onRules={() => onStart({ kind: 'meeting', view: 'rules' })} />
       )}
 
       {deck.randomMode && data.vocab.length > 0 && (

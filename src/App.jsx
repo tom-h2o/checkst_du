@@ -59,7 +59,7 @@ export default function App() {
   } else if (auth === 'needed') {
     content = <Login />
   } else if (session?.kind === 'meeting') {
-    content = <Meeting onClose={() => setSession(null)} />
+    content = <Meeting initialView={session.view} onClose={() => setSession(null)} />
   } else if (session?.kind === 'random') {
     content = <Random onClose={() => setSession(null)} />
   } else if (session) {

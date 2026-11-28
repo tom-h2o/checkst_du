@@ -1,28 +1,23 @@
 // /api/game - das Meeting-Spiel der App "Checkst du?" (siehe _lib/game.js).
-//   GET   Stand: laufende Challenge im Team, eigene Auswahl, offene Tipps,
-//         Rangliste, letzte Aufloesungen, gemeinsamer Wortfilter
-//   POST  action "draw"                        drei Woerter ziehen (nur wenn im Team nichts laeuft)
+//   GET   Stand: laufende Runde, eigene Auswahl und eigenes Wort, Tipps,
+//         Rangliste, aufgeloeste Runden, Wortpool und Meeting-Termin
+//   POST  action "draw"                        drei Woerter ziehen
 //         action "redraw"                      einmal neu ziehen
 //         action "choose" { wordId }           ein gezogenes Wort festlegen
 //         action "pass"                        Auswahl zurueckgeben, ohne ein Wort zu nehmen
-//         action "resolve" { said: boolean }   nach dem Meeting abhaken
-//         action "tip" { challengeId, wordId } tippen, was ein Kollege gesagt hat
+//         action "resolve" { said: boolean }   eigenes Wort abhaken
+//         action "tip" { challengeId, wordId } tippen (oder Tipp aendern), was ein Kollege gesagt hat
 //         nur Besitzer:
-//         action "config" { filter }           gemeinsamen Wortfilter setzen
-//         action "release"                     haengende Challenge beenden
+//         action "config" { filter?, meeting? } Wortpool und Meeting-Termin setzen
+//         action "close_round"                 laufende Wochenrunde sofort schliessen
+//         action "trial_start" / "trial_end"   Proberunde starten bzw. beenden
 // Die Antwort ist immer der neue Stand.
 import { HttpError, body, endpoint, ownerOnly } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
-import { readUsers } from './_lib/users.js'
 import {
-  STATUS, addTip, chooseWord, closeChallenge, configureGame, drawWords, gameView, readGame, readMeetingFilter, redrawWords,
-  releaseChallenge, todayBerlin,
+  addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
 } from './_lib/game.js'
-
-function setup(req) {
-  return { store: getStore(), me: req.user.name }
-}
 
 /** Fehlen die Blaetter des Spiels noch (aelteres Sheet), anlegen und einmal wiederholen. */
 async function withSchema(store, run) {
@@ -34,56 +29,58 @@ async function withSchema(store, run) {
   }
 }
 
-const playersOf = async (store) => (await readUsers(store)).map((u) => u.name)
-
-const view = async (store, me) => {
-  const [players, state, filter] = await Promise.all([playersOf(store), readGame(store), readMeetingFilter(store)])
-  return gameView(state, me, players, todayBerlin(), { filter })
-}
-
 export default endpoint({
   async GET(req) {
-    const { store, me } = setup(req)
-    return withSchema(store, () => view(store, me))
+    const store = getStore()
+    return withSchema(store, async () => gameView(evaluate(await loadGame(store)), req.user.name))
   },
 
   async POST(req) {
-    const { store, me } = setup(req)
+    const store = getStore()
+    const me = req.user.name
     const b = body(req)
     return withSchema(store, async () => {
       switch (b.action) {
         case 'draw':
-          await drawWords(store, me, await playersOf(store))
+          await drawWords(store, me)
           break
         case 'redraw':
-          await redrawWords(store, me, await playersOf(store))
+          await redrawWords(store, me)
           break
         case 'choose':
-        case 'start': // aeltere App-Versionen
           await chooseWord(store, me, b.wordId)
           break
         case 'pass':
-        case 'cancel':
-          await closeChallenge(store, me, STATUS.cancelled)
+          await passDraw(store, me)
           break
         case 'resolve':
-          await closeChallenge(store, me, b.said ? STATUS.said : STATUS.missed)
+          await resolveChallenge(store, me, Boolean(b.said))
           break
         case 'tip':
-          await addTip(store, me, await playersOf(store), b.challengeId, b.wordId)
+          await addTip(store, me, b.challengeId, b.wordId)
           break
         case 'config':
           ownerOnly(req)
-          await configureGame(store, b.filter)
+          await configureGame(store, { filter: b.filter, meeting: b.meeting })
           break
-        case 'release':
+        case 'close_round':
           ownerOnly(req)
-          await releaseChallenge(store)
+          await closeRound(store)
+          break
+        case 'trial_start':
+          ownerOnly(req)
+          await startTrial(store)
+          break
+        case 'trial_end':
+          ownerOnly(req)
+          await endTrial(store)
           break
         default:
           throw new HttpError(400, 'bad_request', 'Unbekannte action.')
       }
-      return view(store, me)
+      const ev = evaluate(await loadGame(store))
+      await housekeeping(store, ev)
+      return gameView(ev, me)
     })
   },
 })
