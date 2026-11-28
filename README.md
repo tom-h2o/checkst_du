@@ -117,6 +117,13 @@ Alle Regeln stehen in der App auf einer eigenen Seite in einfachen Worten: **Spi
 
 **Wortpool und Termin (nur Besitzer):** Unter **Einstellungen → Meeting-Spiel · Wortpool und Termin** legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen) und wann das Meeting ist (Wochentag und Uhrzeit). Beides gilt für alle Mitspieler und steht im Blatt „Einstellungen“ unter `meeting_filter` und `meeting_termin`. Derbe, abwertende und sexuelle Wörter werden nie gezogen; schon untergebrachte (im ganzen Team) seltener.
 
+**Proberunde und vorzeitiger Schluss (nur Besitzer):** In der Meeting-Übersicht gibt es für dich den Abschnitt „Für dich als Besitzer“.
+
+- **Proberunde starten:** zum Vorführen und Ausprobieren, jederzeit. Sie läuft wie eine echte Runde, aber „Untergebracht“ geht sofort, es gibt keinen Countdown und keine Punkte. Sie endet, wenn du sie beendest, wenn alle Mitspieler abgehakt und getippt haben, spätestens nach zwei Stunden. Solange sie läuft, sehen alle die Proberunde; die Wochenrunde ruht und geht danach unverändert weiter (ihr Countdown läuft allerdings weiter – starte während des echten Countdowns keine Proberunde).
+- **Runde jetzt schließen:** löst die laufende Wochenrunde sofort auf, z. B. wenn das Meeting ausfällt oder früh endet. Wer nicht abgehakt hat, hat „nicht geschafft“. Die nächste Runde beginnt wie immer am Freitag um 16 Uhr.
+
+Beides steht im Blatt „Einstellungen“ (`proberunde`, `runden_geschlossen`); Proberunden tragen in den Blättern die Runden-ID `probe-…`.
+
 Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Runde zählt für den Monat, in dem sie schließt. Die Zeilen in den Blättern „Challenges“ und „Tipps“ schreibt die App; eine Zeile zu löschen macht den Zug ungeschehen (so lässt sich z. B. ein versehentliches „Untergebracht“ zurücknehmen: Status wieder auf `offen`, Spalte `Erledigt` leeren).
 
 ## Das Sheet

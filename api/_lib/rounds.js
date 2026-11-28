@@ -74,3 +74,19 @@ export function roundAt(now, meeting = DEFAULT_MEETING_TIME) {
   if (end <= now) end = zoned(p.year, p.month, p.day + ahead + 7, RULES.weekEnd.hour)
   return roundWindow(dayOf(end), meeting)
 }
+
+// Proberunden startet der Besitzer von Hand. Ihre ID traegt den Startzeitpunkt,
+// damit sich das Fenster auch spaeter noch daraus ergibt.
+const TRIAL_PREFIX = 'probe-'
+
+export const isTrial = (id) => String(id).startsWith(TRIAL_PREFIX)
+export const trialId = (now) => TRIAL_PREFIX + now.getTime().toString(36)
+
+/** Gueltige Runden-ID: Kalendertag des Wochenschlusses oder eine Proberunde. */
+export const isRoundId = (id) => /^\d{4}-\d{2}-\d{2}$/.test(id) || (isTrial(id) && Number.isFinite(parseInt(id.slice(TRIAL_PREFIX.length), 36)))
+
+/** Fenster einer Proberunde: ab dem Start, ohne Warten aufs Meeting, hoechstens RULES.trialHours. */
+export function trialWindow(id) {
+  const start = new Date(parseInt(id.slice(TRIAL_PREFIX.length), 36))
+  return { id, start, end: new Date(start.getTime() + RULES.trialHours * 3_600_000), meetingAt: start, trial: true }
+}

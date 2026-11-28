@@ -9,12 +9,14 @@
 //         action "tip" { challengeId, wordId } tippen (oder Tipp aendern), was ein Kollege gesagt hat
 //         nur Besitzer:
 //         action "config" { filter?, meeting? } Wortpool und Meeting-Termin setzen
+//         action "close_round"                 laufende Wochenrunde sofort schliessen
+//         action "trial_start" / "trial_end"   Proberunde starten bzw. beenden
 // Die Antwort ist immer der neue Stand.
 import { HttpError, body, endpoint, ownerOnly } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
 import {
-  addTip, chooseWord, configureGame, drawWords, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge,
+  addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
 } from './_lib/game.js'
 
 /** Fehlen die Blaetter des Spiels noch (aelteres Sheet), anlegen und einmal wiederholen. */
@@ -60,6 +62,18 @@ export default endpoint({
         case 'config':
           ownerOnly(req)
           await configureGame(store, { filter: b.filter, meeting: b.meeting })
+          break
+        case 'close_round':
+          ownerOnly(req)
+          await closeRound(store)
+          break
+        case 'trial_start':
+          ownerOnly(req)
+          await startTrial(store)
+          break
+        case 'trial_end':
+          ownerOnly(req)
+          await endTrial(store)
           break
         default:
           throw new HttpError(400, 'bad_request', 'Unbekannte action.')

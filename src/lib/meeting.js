@@ -16,6 +16,7 @@ export const RULES = {
   tipMinutes: 90, // so lange laeuft die Runde nach dem ersten "Untergebracht" noch
   // Wochenschluss: Dann endet die Runde spaetestens, und die naechste beginnt (0 = Sonntag).
   weekEnd: { weekday: 5, hour: 16 },
+  trialHours: 2, // eine Proberunde endet spaetestens nach so vielen Stunden von selbst
 }
 
 /** Wann das Meeting ist (Wochentag 0 = Sonntag); stellt der Besitzer der App ein. */
@@ -117,6 +118,7 @@ export function roundBadges(game, now = Date.now()) {
   const round = game?.round
   if (!round || round.phase === 'closed') return []
   const badges = []
+  if (round.trial) badges.push({ key: 'trial', text: 'Proberunde – zählt nicht', strong: true })
   if (round.tipUntil) {
     const left = minutesLeft(round.tipUntil, now)
     badges.push({ key: 'countdown', text: `Noch ${left} Min. bis zur Auflösung`, strong: true })

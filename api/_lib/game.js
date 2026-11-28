@@ -17,6 +17,13 @@
 // Punkte: Wort untergebracht = POINTS.placed fuer den Sprecher (Ehrensache),
 // jeder richtige Tipp darauf = POINTS.spotted.
 //
+// Der Besitzer kann die laufende Runde vorzeitig schliessen (z. B. wenn das
+// Meeting ausfaellt) und jederzeit eine Proberunde starten: Sie laeuft wie
+// eine echte Runde, aber ohne Warten aufs Meeting und ohne Countdown - sie
+// endet, wenn alle fertig sind, wenn der Besitzer sie beendet, spaetestens
+// nach RULES.trialHours. Solange sie laeuft, ersetzt sie die Wochenrunde in
+// der Anzeige; fuer Rangliste und Bilanz zaehlt sie nicht.
+//
 // Der Stand wird bei jedem Abruf aus den Blaettern "Challenges" und "Tipps"
 // berechnet; das Blatt "Runden" ist nur die Zusammenfassung zum Nachlesen.
 import { HttpError } from './http.js'
@@ -24,7 +31,7 @@ import { settingsFromRows, writeSettings } from './push.js'
 import { TABS, dataRange, ensureSchema } from './schema.js'
 import { slangFromRow } from './rows.js'
 import { usersFromRows } from './users.js'
-import { dayOf, roundAt, roundWindow, stamp } from './rounds.js'
+import { dayOf, isRoundId, isTrial, roundAt, roundWindow, stamp, trialId, trialWindow } from './rounds.js'
 import { DECKS } from '../../src/lib/decks.js'
 import { RULES, cleanMeetingFilter, cleanMeetingTime, describeMeetingTime, drawMeeting, meetingPool } from '../../src/lib/meeting.js'
 
@@ -42,6 +49,9 @@ export const STATUS = {
 const FEED_ROUNDS = 8
 const FILTER_KEY = 'meeting_filter'
 const TIME_KEY = 'meeting_termin'
+const TRIAL_KEY = 'proberunde' // ID der zuletzt gestarteten Proberunde
+const CLOSED_KEY = 'runden_geschlossen' // { Runden-ID: Zeitpunkt } - vom Besitzer vorzeitig geschlossen
+const CLOSED_KEEP = 40
 const MINUTE = 60_000
 const str = (v) => String(v ?? '').trim()
 const ms = (iso) => Date.parse(iso)
@@ -110,15 +120,26 @@ export async function loadGame(store, { words = false } = {}) {
     }
   }
   return {
-    challenges: challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player && /^\d{4}-\d{2}-\d{2}$/.test(c.round)),
+    challenges: challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player && isRoundId(c.round)),
     tips: latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player)),
     players: usersFromRows(users).map((u) => u.name),
     settings,
     filter: cleanMeetingFilter(json(FILTER_KEY)),
     meeting: cleanMeetingTime(json(TIME_KEY)),
+    trial: isRoundId(str(settings.get(TRIAL_KEY)?.value)) ? str(settings.get(TRIAL_KEY).value) : null,
+    forced: forcedFrom(json(CLOSED_KEY)),
     roundRows: rounds.map((r, i) => ({ row: i + 2, values: r.map(str) })).filter((r) => r.values[0]),
     words: vocab.map(slangFromRow).filter((w) => w.id && w.term),
   }
+}
+
+/** Vorzeitig geschlossene Runden als Map: ID -> Zeitpunkt (ms). */
+function forcedFrom(value) {
+  const map = new Map()
+  for (const [id, time] of Object.entries(value && typeof value === 'object' ? value : {})) {
+    if (isRoundId(id) && Number.isFinite(ms(time))) map.set(id, ms(time))
+  }
+  return map
 }
 
 /**
@@ -141,16 +162,20 @@ function allDoneAt(parts, tips) {
   return last
 }
 
-/** Stand einer Runde: Phase, Fristen und wer mitspielt. */
-function roundInfo(window, challenges, tips, now) {
+/** Stand einer Runde: Phase, Fristen und wer mitspielt. `forced`: vom Besitzer geschlossen (ms). */
+function roundInfo(window, challenges, tips, now, forced) {
   const parts = challenges.filter((c) => c.round === window.id && hasWord(c)).sort((a, b) => ms(a.started) - ms(b.started))
   const said = parts.filter((c) => c.status === STATUS.said).map((c) => ms(c.done)).filter(Number.isFinite)
   const firstSaid = said.length ? Math.min(...said) : null
-  const end = window.end.getTime()
-  const deadline = firstSaid == null ? end : Math.min(end, firstSaid + RULES.tipMinutes * MINUTE)
+  const limits = [window.end.getTime()]
+  // Der Countdown gilt nur in echten Runden; eine Proberunde beendet der Besitzer.
+  const countdown = firstSaid != null && !window.trial
+  if (countdown) limits.push(firstSaid + RULES.tipMinutes * MINUTE)
+  if (forced != null) limits.push(forced)
+  const deadline = Math.min(...limits)
   const done = allDoneAt(parts, tips)
   const closedAt = done != null ? Math.min(done, deadline) : now.getTime() >= deadline ? deadline : null
-  return { ...window, parts, firstSaid, deadline, closedAt, phase: closedAt != null ? 'closed' : firstSaid != null ? 'countdown' : 'pick' }
+  return { ...window, parts, firstSaid, countdown, deadline, closedAt, phase: closedAt != null ? 'closed' : firstSaid != null ? 'countdown' : 'pick' }
 }
 
 /**
@@ -160,13 +185,18 @@ function roundInfo(window, challenges, tips, now) {
  * gesperrt ist; ein Wort ohne Abhaken gilt zum Schluss als nicht geschafft.
  */
 export function evaluate(state, now = new Date()) {
-  const current = roundAt(now, state.meeting)
+  const weekly = roundAt(now, state.meeting)
   const rounds = new Map()
   const info = (id) => {
-    if (!rounds.has(id)) rounds.set(id, roundInfo(id === current.id ? current : roundWindow(id, state.meeting), state.challenges, state.tips, now))
+    if (!rounds.has(id)) {
+      const window = isTrial(id) ? trialWindow(id) : id === weekly.id ? weekly : roundWindow(id, state.meeting)
+      rounds.set(id, roundInfo(window, state.challenges, state.tips, now, state.forced.get(id)))
+    }
     return rounds.get(id)
   }
-  info(current.id)
+  // Eine laufende Proberunde geht vor; ist sie zu Ende, gilt wieder die Wochenrunde.
+  const trial = state.trial ? info(state.trial) : null
+  const current = trial && trial.closedAt == null ? trial : info(weekly.id)
   const challenges = state.challenges.map((c) => {
     const round = info(c.round)
     if (c.status === STATUS.drawn) {
@@ -184,10 +214,12 @@ export function evaluate(state, now = new Date()) {
   })
   // Die Runden kennen jetzt die aufgeraeumten Challenges.
   for (const round of rounds.values()) round.parts = round.parts.map((p) => challenges.find((c) => c.id === p.id))
-  return { ...state, challenges, rounds, current: rounds.get(current.id), now }
+  return { ...state, challenges, rounds, current, now }
 }
 
 const closedRounds = (ev) => [...ev.rounds.values()].filter((r) => r.closedAt != null).sort((a, b) => b.closedAt - a.closedAt)
+/** Nur echte Runden zaehlen fuer Rangliste, Bilanz und die Wortauswahl. */
+const countedRounds = (ev) => closedRounds(ev).filter((r) => !r.trial)
 
 /** Tipps der Kollegen auf eine Challenge. */
 const tipsOn = (challenge, tips) =>
@@ -207,7 +239,7 @@ export function leaderboard(ev, players) {
     entry[kind]++
     if (day.startsWith(month)) entry.month += points
   }
-  for (const round of closedRounds(ev)) {
+  for (const round of countedRounds(ev)) {
     const day = dayOf(new Date(round.closedAt))
     for (const c of round.parts) {
       if (c.status !== STATUS.said) continue
@@ -262,6 +294,7 @@ export function gameView(ev, me) {
     .slice(0, FEED_ROUNDS)
     .map((r) => ({
       id: r.id,
+      trial: Boolean(r.trial),
       date: dayOf(new Date(r.closedAt)),
       entries: r.parts.map((c) => ({
         player: c.player,
@@ -282,12 +315,14 @@ export function gameView(ev, me) {
     month: dayOf(ev.now).slice(0, 7),
     round: {
       id: current.id,
-      phase: current.phase, // pick | countdown | closed
+      // Proberunde: vom Besitzer gestartet, zaehlt nicht fuer die Rangliste
+      trial: Boolean(current.trial),
+      phase: current.phase, // pick | countdown (Ziehen gesperrt) | closed
       start: iso(current.start),
       end: iso(current.end),
       meetingAt: iso(current.meetingAt),
       // Bis wann die Runde im Countdown noch laeuft
-      tipUntil: current.phase === 'countdown' ? iso(current.deadline) : null,
+      tipUntil: current.phase === 'countdown' && current.countdown ? iso(current.deadline) : null,
       // "Untergebracht" geht erst ab Meeting-Beginn
       canSay: ev.now >= current.meetingAt,
       // Wer in dieser Runde ein Wort hat (ohne das Wort) und ob schon abgehakt ist
@@ -309,7 +344,7 @@ export function gameView(ev, me) {
       ? { id: mine.id, wordId: mine.wordId, word: mine.word, since: dayOf(mine.started), status: mine.status === STATUS.open ? 'open' : mine.status === STATUS.said ? 'said' : 'missed' }
       : null,
     // Eigene Woerter aus geschlossenen Runden: fuer die eigene Bilanz
-    history: closedRounds(ev)
+    history: countedRounds(ev)
       .reverse()
       .flatMap((r) => r.parts.filter((c) => c.player === me).map((c) => ({ id: c.wordId, term: c.word, date: dayOf(new Date(r.closedAt)), done: c.status === STATUS.said }))),
     targets,
@@ -349,7 +384,7 @@ function drawPool(ev, me) {
 
 /** Was das Team schon versucht hat - untergebrachte Woerter werden seltener gezogen. */
 const teamHistory = (ev) =>
-  closedRounds(ev).flatMap((r) => r.parts.map((c) => ({ id: c.wordId, done: c.status === STATUS.said })))
+  countedRounds(ev).flatMap((r) => r.parts.map((c) => ({ id: c.wordId, done: c.status === STATUS.said })))
 
 /** Drei Woerter ziehen: einmal je Runde, solange das Ziehen offen ist. */
 export async function drawWords(store, me, now = new Date(), rng = Math.random) {
@@ -460,6 +495,38 @@ export async function configureGame(store, { filter, meeting } = {}) {
   await writeSettings(store, state.settings, values)
 }
 
+/** Schliesst eine Runde zum Zeitpunkt `now` (Eintrag im Blatt "Einstellungen"). */
+async function forceClose(store, state, id, now, extra = {}) {
+  const entries = [...state.forced, [id, now.getTime()]].slice(-CLOSED_KEEP).map(([key, time]) => [key, stamp(new Date(time))])
+  await writeSettings(store, state.settings, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)), ...extra })
+}
+
+/**
+ * Nur fuer den Besitzer: die laufende Wochenrunde sofort schliessen, z. B.
+ * wenn das Meeting ausfaellt oder frueh endet. Wer nicht abgehakt hat, hat
+ * nicht geschafft; die naechste Runde beginnt wie immer zum Wochenschluss.
+ */
+export async function closeRound(store, now = new Date()) {
+  const ev = evaluate(await loadGame(store), now)
+  if (ev.current.trial) throw new HttpError(409, 'trial_running', 'Gerade läuft eine Proberunde. Beende sie zuerst.')
+  if (ev.current.phase === 'closed') throw new HttpError(409, 'round_closed', 'Diese Runde ist schon geschlossen.')
+  await forceClose(store, ev, ev.current.id, now)
+}
+
+/** Nur fuer den Besitzer: eine Proberunde starten. Die Wochenrunde ruht solange. */
+export async function startTrial(store, now = new Date()) {
+  const ev = evaluate(await loadGame(store), now)
+  if (ev.current.trial) throw new HttpError(409, 'trial_running', 'Es läuft schon eine Proberunde.')
+  await writeSettings(store, ev.settings, { [TRIAL_KEY]: trialId(now) })
+}
+
+/** Nur fuer den Besitzer: die laufende Proberunde beenden und aufloesen. */
+export async function endTrial(store, now = new Date()) {
+  const ev = evaluate(await loadGame(store), now)
+  if (!ev.current.trial) throw new HttpError(409, 'no_trial', 'Gerade läuft keine Proberunde.')
+  await forceClose(store, ev, ev.current.id, now)
+}
+
 const ROUND_STATUS = { pick: 'Auswahl', countdown: 'Countdown', closed: 'geschlossen' }
 
 /**
@@ -478,7 +545,7 @@ export async function housekeeping(store, ev) {
       round.id,
       // Beginn, Meeting und Ende bleiben, wie sie beim Anlegen galten.
       ...(known ? [1, 2, 3].map((i) => known.values[i] ?? '') : [stamp(round.start), stamp(round.meetingAt), stamp(round.end)]),
-      ROUND_STATUS[round.phase],
+      (round.trial ? 'Proberunde: ' : '') + ROUND_STATUS[round.phase],
       time(round.firstSaid),
       time(round.closedAt),
       round.parts.map((c) => c.player).join(', '),

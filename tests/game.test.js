@@ -11,7 +11,7 @@ import { OWNER_CODE, TABS, ensureSchema } from '../api/_lib/schema.js'
 import { slangFromRow } from '../api/_lib/rows.js'
 import { dayOf, roundAt, roundWindow, stamp } from '../api/_lib/rounds.js'
 import {
-  POINTS, addTip, chooseWord, configureGame, drawWords, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge,
+  POINTS, addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
 } from '../api/_lib/game.js'
 import { DECKS } from '../src/lib/decks.js'
 import { cleanMeetingFilter, cleanMeetingTime, meetingPool } from '../src/lib/meeting.js'
@@ -327,5 +327,76 @@ describe('Meeting-Spiel: Tipps und Punkte', () => {
     await tip('Anna', 'Tom', toms, '2026-11-27T10:00:00+01:00')
     expect((await view('Anna', '2026-11-27T10:29:00+01:00')).round.phase).toBe('countdown')
     expect((await view('Anna', '2026-11-27T10:30:00+01:00')).board.find((p) => p.name === 'Anna').total).toBe(1)
+  })
+})
+
+describe('Meeting-Spiel: Besitzer', () => {
+  it('schliesst die laufende Runde vorzeitig', async () => {
+    const { store, view, play, tip } = await setup()
+    const toms = await play('Tom')
+    await play('Anna')
+    await tip('Ben', 'Tom', toms, MONDAY)
+    await resolveChallenge(store, 'Tom', true, at(MEETING))
+    // Das Meeting endet frueh: Der Besitzer schliesst, statt den Countdown abzuwarten.
+    await closeRound(store, at('2026-11-27T09:15:00+01:00'))
+
+    const after = await view('Anna', '2026-11-27T09:16:00+01:00')
+    expect(after.round).toMatchObject({ id: '2026-11-27', phase: 'closed', trial: false })
+    expect(after.feed[0].entries.map((e) => [e.player, e.said])).toEqual([['Tom', true], ['Anna', false]])
+    expect(Object.fromEntries(after.board.map((p) => [p.name, p.total]))).toMatchObject({ Tom: 3, Ben: 1, Anna: 0 })
+    await expect(closeRound(store, at('2026-11-27T09:17:00+01:00'))).rejects.toMatchObject({ code: 'round_closed' })
+    // Die naechste Runde beginnt trotzdem erst zum Wochenschluss.
+    expect((await view('Anna', '2026-11-27T16:00:00+01:00')).round).toMatchObject({ id: '2026-12-04', phase: 'pick' })
+  })
+
+  it('laesst eine Proberunde jederzeit spielen, ohne Punkte und ohne die Wochenrunde anzutasten', async () => {
+    const { store, view, play, tip } = await setup()
+    const real = await play('Tom') // echtes Wort der Woche
+    const TUE = '2026-11-24T14:00:00+01:00'
+    await expect(endTrial(store, at(TUE))).rejects.toMatchObject({ code: 'no_trial' })
+    await startTrial(store, at(TUE))
+    await expect(startTrial(store, at(TUE))).rejects.toMatchObject({ code: 'trial_running' })
+    await expect(closeRound(store, at(TUE))).rejects.toMatchObject({ code: 'trial_running' })
+
+    // In der Proberunde beginnen alle neu - auch Tom, der in der Woche schon ein Wort hat.
+    const start = await view('Tom', TUE)
+    expect(start.round).toMatchObject({ trial: true, phase: 'pick', canSay: true })
+    expect(start).toMatchObject({ mine: null, canDraw: true })
+    const toms = await play('Tom', TUE)
+    const annas = await play('Anna', TUE)
+    await tip('Ben', 'Tom', toms, TUE)
+    await tip('Ben', 'Anna', toms, TUE)
+    // "Untergebracht" geht sofort; es sperrt das Ziehen, startet aber keinen Countdown.
+    await resolveChallenge(store, 'Tom', true, at(TUE))
+    const running = await view('Ben', '2026-11-24T15:45:00+01:00')
+    expect(running.round).toMatchObject({ trial: true, phase: 'countdown', tipUntil: null })
+    await expect(drawWords(store, 'Ben', at(TUE), rng)).rejects.toMatchObject({ code: 'round_locked' })
+
+    await endTrial(store, at('2026-11-24T15:50:00+01:00'))
+    const after = await view('Tom', '2026-11-24T15:51:00+01:00')
+    // Aufgeloest und als Proberunde gekennzeichnet, aber ohne Punkte und ohne Eintrag in der Bilanz.
+    expect(after.feed[0]).toMatchObject({ trial: true, entries: [{ player: 'Tom', said: true }, { player: 'Anna', said: false }] })
+    expect(after.board.every((p) => p.total === 0)).toBe(true)
+    expect(after.history).toEqual([])
+    // Die Wochenrunde ist wieder da, mit Toms echtem Wort.
+    expect(after.round).toMatchObject({ id: '2026-11-27', trial: false, phase: 'pick' })
+    expect(after.mine).toMatchObject({ wordId: real, status: 'open' })
+    expect(annas).toBeTruthy()
+
+    await housekeeping(store, evaluate(await loadGame(store), at('2026-11-24T15:51:00+01:00')))
+    expect(rows(store, 'Runden').slice(1).map((r) => r[4]).sort()).toEqual(['Auswahl', 'Proberunde: geschlossen'])
+  })
+
+  it('beendet eine vergessene Proberunde nach zwei Stunden von selbst', async () => {
+    const { store, view, play } = await setup()
+    await startTrial(store, at(MONDAY))
+    await play('Anna', MONDAY)
+    expect((await view('Anna', '2026-11-23T11:59:00+01:00')).round.trial).toBe(true)
+    const after = await view('Anna', '2026-11-23T12:00:00+01:00')
+    expect(after.round).toMatchObject({ id: '2026-11-27', trial: false })
+    expect(after.feed[0]).toMatchObject({ trial: true, entries: [{ player: 'Anna', said: false }] })
+    // Danach laesst sich eine neue starten.
+    await startTrial(store, at('2026-11-23T12:05:00+01:00'))
+    expect((await view('Anna', '2026-11-23T12:06:00+01:00')).round).toMatchObject({ trial: true, phase: 'pick' })
   })
 })

@@ -55,7 +55,7 @@ function MeetingTeaser({ onStart, onRules }) {
   const me = game?.board.find((p) => p.name === game.me)
   const badges = roundBadges(game)
   const hint = mine
-    ? 'Dein Wort für diese Runde:'
+    ? round.trial ? 'Dein Wort für die Proberunde:' : 'Dein Wort für diese Runde:'
     : round?.phase === 'closed'
       ? 'Die Runde ist aufgelöst. Am Freitagnachmittag beginnt die nächste.'
       : round?.phase === 'countdown'

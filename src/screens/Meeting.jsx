@@ -33,6 +33,7 @@ export default function Meeting({ onClose, initialView = 'hub' }) {
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
   const game = useStore((s) => s.game)
+  const owner = useStore((s) => s.me.owner)
 
   const [view, setView] = useState(initialView) // hub | draw | challenge | tip | outcome | rules
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
@@ -287,6 +288,8 @@ export default function Meeting({ onClose, initialView = 'hub' }) {
         busy={busy}
         now={now}
         resolveBar={resolveBar}
+        owner={owner}
+        onOwner={(action) => act({ action })}
         onDraw={openDraw}
         onOpen={() => setView('challenge')}
         onRules={() => setView('rules')}
@@ -338,9 +341,11 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
           {confirm ? (
             <>
               <span className="font-serif text-base font-semibold" lang="de">„{word.term}“</span> ist im Meeting gefallen?{' '}
-              {first
-                ? `Du bist die erste Person: Danach kann niemand mehr ein Wort ziehen, und die Runde schließt nach ${game.rules.tipMinutes} Minuten.`
-                : 'Das lässt sich nicht zurücknehmen.'}
+              {!first
+                ? 'Das lässt sich nicht zurücknehmen.'
+                : game.round.trial
+                  ? 'Du bist die erste Person: Danach kann niemand mehr ein Wort ziehen.'
+                  : `Du bist die erste Person: Danach kann niemand mehr ein Wort ziehen, und die Runde schließt nach ${game.rules.tipMinutes} Minuten.`}
             </>
           ) : (
             <>
@@ -372,8 +377,55 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
   )
 }
 
+/**
+ * Nur fuer den Besitzer: Proberunde starten und beenden, die Wochenrunde
+ * vorzeitig schliessen. Was sich nicht zuruecknehmen laesst, wird bestaetigt.
+ */
+function OwnerPanel({ round, busy, onOwner }) {
+  const [confirm, setConfirm] = useState(null) // close_round | trial_end
+  const ask = {
+    close_round: 'Die Runde jetzt für alle schließen? Wer nicht abgehakt hat, hat „nicht geschafft“; Wörter und Punkte werden sichtbar. Die nächste Runde beginnt wie immer am Freitagnachmittag.',
+    trial_end: 'Die Proberunde jetzt für alle beenden und auflösen?',
+  }
+  const run = (action) => {
+    setConfirm(null)
+    onOwner(action)
+  }
+  return (
+    <section className="rounded-3xl bg-surface p-5 shadow-card">
+      <h2 className="text-sm font-semibold">Für dich als Besitzer</h2>
+      {confirm ? (
+        <div className="mt-3 rounded-2xl bg-raised p-4">
+          <p className="text-sm text-ink-2">{ask[confirm]}</p>
+          <div className="mt-3 flex gap-2">
+            <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setConfirm(null)}>Abbrechen</Button>
+            <Button className="flex-1" disabled={busy} onClick={() => run(confirm)}>{confirm === 'trial_end' ? 'Beenden' : 'Schließen'}</Button>
+          </div>
+        </div>
+      ) : round.trial ? (
+        <>
+          <p className="mt-0.5 text-sm text-ink-3">Die Proberunde läuft für alle. Sie endet, wenn du sie beendest – oder von selbst, wenn alle fertig sind.</p>
+          <Button className="mt-3 w-full" disabled={busy} onClick={() => setConfirm('trial_end')}>Proberunde beenden und auflösen</Button>
+        </>
+      ) : (
+        <>
+          <p className="mt-0.5 text-sm text-ink-3">
+            Proberunde: zum Vorführen, jederzeit, ohne Punkte. Die Wochenrunde ruht solange und geht danach unverändert weiter.
+          </p>
+          <Button variant="secondary" className="mt-3 w-full" disabled={busy} onClick={() => run('trial_start')}>Proberunde starten</Button>
+          {round.phase !== 'closed' && (
+            <button type="button" disabled={busy} onClick={() => setConfirm('close_round')} className="mt-3 w-full text-sm font-medium text-ink-3 underline">
+              Runde jetzt schließen (z. B. Meeting fällt aus)
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 /** Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
-function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpen, onTip, onRules }) {
+function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onOwner }) {
   const [scope, setScope] = useState('month') // month | total
   const others = game.players.length > 1
   const stats = meetingStats(history)
@@ -385,7 +437,9 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpe
     <div className="space-y-4 pb-4">
       <section className="rounded-3xl bg-surface p-6 shadow-card">
         <p className="text-xs font-medium text-ink-3">
-          {round.phase === 'closed' ? 'Runde beendet' : `Runde bis ${formatDay(round.id)} · Meeting ${weekdayClock(round.meetingAt)}`}
+          {round.trial
+            ? 'Proberunde zum Ausprobieren'
+            : round.phase === 'closed' ? 'Runde beendet' : `Runde bis ${formatDay(round.id)} · Meeting ${weekdayClock(round.meetingAt)}`}
         </p>
         {badges.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5">
@@ -424,13 +478,14 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpe
           </>
         ) : round.phase === 'countdown' ? (
           <p className="mt-4 text-ink-2">
-            In dieser Runde hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Tippen kannst du trotzdem.
+            In dieser {round.trial ? 'Proberunde' : 'Runde'} hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Tippen kannst du trotzdem.
           </p>
         ) : (
           <>
             <p className="mt-4 text-ink-2">
-              Zieh drei Wörter, such dir eins aus und bring es im Meeting unauffällig unter.
-              {others ? ` Klappt es, gibt es ${points(game.points.placed)}.` : ''}
+              {round.trial
+                ? 'Zum Ausprobieren: Zieh drei Wörter, such dir eins aus und hak es gleich ab. Punkte gibt es in der Proberunde nicht.'
+                : `Zieh drei Wörter, such dir eins aus und bring es im Meeting unauffällig unter.${others ? ` Klappt es, gibt es ${points(game.points.placed)}.` : ''}`}
             </p>
             {game.draw ? (
               <Button className="mt-4 w-full" disabled={busy} onClick={onDraw}>
@@ -460,7 +515,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpe
         <section className="rounded-3xl bg-surface p-5 shadow-card">
           <h2 className="text-sm font-semibold">Was sagen die anderen?</h2>
           <p className="mt-0.5 text-sm text-ink-3">
-            Jeder richtige Tipp bringt {points(game.points.spotted)}. Du kannst ihn ändern, bis die Runde schließt.
+            {round.trial ? 'In der Proberunde gibt es keine Punkte.' : `Jeder richtige Tipp bringt ${points(game.points.spotted)}.`} Du kannst deinen Tipp ändern, bis die Runde schließt.
           </p>
           {game.targets.length === 0 ? (
             <p className="mt-4 text-ink-2">Noch hat niemand sonst ein Wort.</p>
@@ -526,7 +581,8 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpe
 
       {game.feed.map((r) => (
         <section key={r.id} className="rounded-3xl bg-surface p-5 shadow-card">
-          <h2 className="text-sm font-semibold">Aufgelöst · Runde vom {formatDay(r.date)}</h2>
+          <h2 className="text-sm font-semibold">Aufgelöst · {r.trial ? 'Proberunde' : 'Runde'} vom {formatDay(r.date)}</h2>
+          {r.trial && <p className="mt-0.5 text-sm text-ink-3">Nur zum Ausprobieren – ohne Punkte.</p>}
           <ul className="mt-3 divide-y divide-line">
             {r.entries.map((f) => {
               const right = f.tips.filter((t) => t.correct)
@@ -554,6 +610,8 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, onDraw, onOpe
           </ul>
         </section>
       ))}
+
+      {owner && <OwnerPanel round={round} busy={busy} onOwner={onOwner} />}
 
       <button type="button" onClick={onRules} className="flex w-full items-center justify-between gap-3 rounded-3xl bg-surface p-5 text-left shadow-card active:opacity-80">
         <span>
