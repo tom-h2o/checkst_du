@@ -101,7 +101,7 @@ export default function MeetingRules({ game, vocab = [] }) {
           <li>Wörter im Spiel: {pool}. Derbe, abwertende und sexuelle Wörter werden nie gezogen.</li>
           <li>Die Übersicht aktualisiert sich von selbst. Kleine Hinweise zeigen, wer ein Wort hat, wer abgehakt hat und wie lange noch getippt werden kann.</li>
           <li><strong>Proberunde:</strong> Zum Ausprobieren kann der Besitzer der App jederzeit eine Proberunde starten. Sie läuft wie eine echte Runde, nur ohne Warten aufs Meeting und ohne Punkte.</li>
-          <li>Fällt das Meeting aus oder endet es früh, kann der Besitzer die Runde vorzeitig schließen.</li>
+          <li>Fällt das Meeting aus oder endet es früh, kann der Besitzer die Runde vorzeitig schließen. Er kann sie auch neu starten: Dann wird alles aus dieser Runde verworfen, und alle ziehen neu.</li>
           <li>Das Spiel ändert nichts an deinem Lernstand.</li>
         </ul>
       </section>

@@ -121,6 +121,7 @@ Alle Regeln stehen in der App auf einer eigenen Seite in einfachen Worten: **Spi
 
 - **Proberunde starten:** zum Vorführen und Ausprobieren, jederzeit. Sie läuft wie eine echte Runde, aber „Untergebracht“ geht sofort, es gibt keinen Countdown und keine Punkte. Sie endet, wenn du sie beendest, wenn alle Mitspieler abgehakt und getippt haben, spätestens nach zwei Stunden. Solange sie läuft, sehen alle die Proberunde; die Wochenrunde ruht und geht danach unverändert weiter (ihr Countdown läuft allerdings weiter – starte während des echten Countdowns keine Proberunde).
 - **Runde jetzt schließen:** löst die laufende Wochenrunde sofort auf, z. B. wenn das Meeting ausfällt oder früh endet. Wer nicht abgehakt hat, hat „nicht geschafft“. Die nächste Runde beginnt wie immer am Freitag um 16 Uhr.
+- **Runde neu starten:** öffnet die Runde dieser Woche wieder und beginnt sie von vorn – auch nach „Runde jetzt schließen“. Alle Challenges und Tipps dieser Runde werden verworfen: Sie bleiben im Sheet stehen, in der Spalte `Runde` als „… neu gestartet“ markiert, und zählen nicht. Danach können alle neu ziehen, auch wer heute schon zurückgegeben hat.
 
 Beides steht im Blatt „Einstellungen“ (`proberunde`, `runden_geschlossen`); Proberunden tragen in den Blättern die Runden-ID `probe-…`.
 

@@ -10,13 +10,14 @@
 //         nur Besitzer:
 //         action "config" { filter?, meeting? } Wortpool und Meeting-Termin setzen
 //         action "close_round"                 laufende Wochenrunde sofort schliessen
+//         action "restart_round"               Wochenrunde neu starten (alles dieser Runde verwerfen)
 //         action "trial_start" / "trial_end"   Proberunde starten bzw. beenden
 // Die Antwort ist immer der neue Stand.
 import { HttpError, body, endpoint, ownerOnly } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
 import {
-  addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
+  addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
 } from './_lib/game.js'
 
 /** Fehlen die Blaetter des Spiels noch (aelteres Sheet), anlegen und einmal wiederholen. */
@@ -66,6 +67,10 @@ export default endpoint({
         case 'close_round':
           ownerOnly(req)
           await closeRound(store)
+          break
+        case 'restart_round':
+          ownerOnly(req)
+          await restartRound(store)
           break
         case 'trial_start':
           ownerOnly(req)

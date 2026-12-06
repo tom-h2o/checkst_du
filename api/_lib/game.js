@@ -18,7 +18,8 @@
 // jeder richtige Tipp darauf = POINTS.spotted.
 //
 // Der Besitzer kann die laufende Runde vorzeitig schliessen (z. B. wenn das
-// Meeting ausfaellt) und jederzeit eine Proberunde starten: Sie laeuft wie
+// Meeting ausfaellt), sie neu starten (alles dieser Runde wird verworfen, auch
+// ein vorzeitiger Schluss) und jederzeit eine Proberunde starten: Sie laeuft wie
 // eine echte Runde, aber ohne Warten aufs Meeting und ohne Countdown - sie
 // endet, wenn alle fertig sind, wenn der Besitzer sie beendet, spaetestens
 // nach RULES.trialHours. Solange sie laeuft, ersetzt sie die Wochenrunde in
@@ -121,7 +122,7 @@ export async function loadGame(store, { words = false } = {}) {
   }
   return {
     challenges: challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player && isRoundId(c.round)),
-    tips: latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player)),
+    tips: latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player && isRoundId(t.round))),
     players: usersFromRows(users).map((u) => u.name),
     settings,
     filter: cleanMeetingFilter(json(FILTER_KEY)),
@@ -513,6 +514,34 @@ export async function closeRound(store, now = new Date()) {
   await forceClose(store, ev, ev.current.id, now)
 }
 
+/** Kennzeichen verworfener Zeilen: Sie bleiben im Sheet stehen, die App liest sie nicht mehr. */
+const voided = (id) => `${id} neu gestartet`
+
+/**
+ * Nur fuer den Besitzer: die Wochenrunde neu starten - auch eine schon
+ * geschlossene. Alle Challenges und Tipps dieser Runde werden verworfen (sie
+ * bleiben im Sheet, als "<Runde> neu gestartet" markiert, und zaehlen nicht),
+ * ein vorzeitiger Schluss wird aufgehoben. Danach koennen alle neu ziehen.
+ */
+export async function restartRound(store, now = new Date()) {
+  const ev = evaluate(await loadGame(store), now)
+  if (ev.current.trial) throw new HttpError(409, 'trial_running', 'Gerade läuft eine Proberunde. Beende sie zuerst.')
+  const id = ev.current.id
+  const challenges = ev.challenges.filter((c) => c.round === id)
+  const tips = ev.tips.filter((t) => t.round === id)
+  if (challenges.length === 0 && !ev.forced.has(id)) {
+    throw new HttpError(409, 'nothing_to_restart', 'In dieser Runde ist noch nichts passiert – es gibt nichts neu zu starten.')
+  }
+  await store.write([
+    ...challenges.map((c) => ({ tab: TABS.challenges.title, row: c.row, values: [challengeToRow({ ...c, round: voided(id) })] })),
+    ...tips.map((t) => ({ tab: TABS.tipps.title, row: t.row, values: [[t.challengeId, voided(id), t.player, t.wordId, t.word, t.time]] })),
+  ])
+  if (ev.forced.has(id)) {
+    const entries = [...ev.forced].filter(([key]) => key !== id).map(([key, time]) => [key, stamp(new Date(time))])
+    await writeSettings(store, ev.settings, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)) })
+  }
+}
+
 /** Nur fuer den Besitzer: eine Proberunde starten. Die Wochenrunde ruht solange. */
 export async function startTrial(store, now = new Date()) {
   const ev = evaluate(await loadGame(store), now)
@@ -531,15 +560,16 @@ const ROUND_STATUS = { pick: 'Auswahl', countdown: 'Countdown', closed: 'geschlo
 
 /**
  * Nach einem Zug: Aufgeraeumtes ins Sheet schreiben, damit dort nichts ewig
- * "offen" steht, und das Blatt "Runden" nachfuehren (eine Zeile je Runde mit
- * mindestens einer Challenge).
+ * "offen" steht, und das Blatt "Runden" nachfuehren (eine Zeile je Runde, in
+ * der schon einmal etwas passiert ist).
  */
 export async function housekeeping(store, ev) {
   const updates = ev.challenges.filter((c) => c.expired).map((c) => ({ tab: TABS.challenges.title, row: c.row, values: [challengeToRow(c)] }))
   const fresh = []
   for (const round of ev.rounds.values()) {
-    if (!ev.challenges.some((c) => c.round === round.id)) continue
     const known = ev.roundRows.find((r) => r.values[0] === round.id)
+    // Neue Zeilen nur fuer Runden mit Challenges; bekannte (z. B. neu gestartete) werden nachgefuehrt.
+    if (!known && !ev.challenges.some((c) => c.round === round.id)) continue
     const time = (value) => (value == null ? '' : stamp(new Date(value)))
     const row = [
       round.id,
