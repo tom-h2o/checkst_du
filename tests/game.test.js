@@ -11,7 +11,7 @@ import { OWNER_CODE, TABS, ensureSchema } from '../api/_lib/schema.js'
 import { slangFromRow } from '../api/_lib/rows.js'
 import { dayOf, roundAt, roundWindow, stamp } from '../api/_lib/rounds.js'
 import {
-  POINTS, addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
+  POINTS, addTip, chooseWord, closeRound, restartRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
 } from '../api/_lib/game.js'
 import { DECKS } from '../src/lib/decks.js'
 import { cleanMeetingFilter, cleanMeetingTime, meetingPool } from '../src/lib/meeting.js'
@@ -398,5 +398,46 @@ describe('Meeting-Spiel: Besitzer', () => {
     // Danach laesst sich eine neue starten.
     await startTrial(store, at('2026-11-23T12:05:00+01:00'))
     expect((await view('Anna', '2026-11-23T12:06:00+01:00')).round).toMatchObject({ trial: true, phase: 'pick' })
+  })
+
+  it('startet eine geschlossene Runde neu und verwirft alles aus ihr', async () => {
+    const { store, view, play, tip } = await setup()
+    await expect(restartRound(store, at(MONDAY))).rejects.toMatchObject({ code: 'nothing_to_restart' })
+    // Tom zieht und gibt zurueck, Anna hat ein Wort, Ben tippt - dann schliesst der Besitzer versehentlich.
+    await drawWords(store, 'Tom', at(MONDAY), rng)
+    await passDraw(store, 'Tom', at(MONDAY))
+    const annas = await play('Anna')
+    await tip('Ben', 'Anna', annas, MONDAY)
+    await closeRound(store, at(MONDAY))
+    await housekeeping(store, evaluate(await loadGame(store), at(MONDAY)))
+    expect((await view('Tom', MONDAY)).round.phase).toBe('closed')
+
+    await restartRound(store, at('2026-11-23T10:05:00+01:00'))
+    const later = '2026-11-23T10:06:00+01:00'
+    const tom = await view('Tom', later)
+    expect(tom.round).toMatchObject({ id: '2026-11-27', phase: 'pick' })
+    // Auch wer heute schon zurueckgegeben hat, darf wieder ziehen.
+    expect(tom).toMatchObject({ canDraw: true, passed: false, mine: null, feed: [], targets: [] })
+    expect((await view('Anna', later)).mine).toBeNull()
+    // Die Zeilen bleiben im Sheet stehen, aber markiert.
+    expect(rows(store, 'Challenges').slice(1).map((r) => r[1])).toEqual(['2026-11-27 neu gestartet', '2026-11-27 neu gestartet'])
+    expect(rows(store, 'Tipps').slice(1).map((r) => r[1])).toEqual(['2026-11-27 neu gestartet'])
+    expect(JSON.parse(rows(store, 'Einstellungen').find((r) => r[0] === 'runden_geschlossen')[1])).toEqual({})
+    await housekeeping(store, evaluate(await loadGame(store), at(later)))
+    expect(rows(store, 'Runden').slice(1)).toEqual([
+      ['2026-11-27', '2026-11-20T16:00:00+01:00', MEETING, '2026-11-27T16:00:00+01:00', 'Auswahl', '', '', ''],
+    ])
+
+    // Die neue Runde laeuft ganz normal.
+    const toms = await play('Tom', later)
+    await resolveChallenge(store, 'Tom', true, at(MEETING))
+    const closed = await view('Anna', '2026-11-27T10:30:00+01:00')
+    expect(closed.feed[0].entries).toEqual([{ player: 'Tom', word: expect.any(String), said: true, tips: [] }])
+    expect(closed.board.find((p) => p.name === 'Tom').total).toBe(POINTS.placed)
+    expect(toms).toBeTruthy()
+
+    // Waehrend einer Proberunde geht es nicht.
+    await startTrial(store, at('2026-11-27T11:00:00+01:00'))
+    await expect(restartRound(store, at('2026-11-27T11:01:00+01:00'))).rejects.toMatchObject({ code: 'trial_running' })
   })
 })

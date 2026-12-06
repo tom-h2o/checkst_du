@@ -382,8 +382,9 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
  * vorzeitig schliessen. Was sich nicht zuruecknehmen laesst, wird bestaetigt.
  */
 function OwnerPanel({ round, busy, onOwner }) {
-  const [confirm, setConfirm] = useState(null) // close_round | trial_end
+  const [confirm, setConfirm] = useState(null) // close_round | restart_round | trial_end
   const ask = {
+    restart_round: 'Die Runde dieser Woche neu starten? Alle gezogenen und festgelegten Wörter und alle Tipps dieser Runde werden verworfen, auch ein vorzeitiger Schluss. Danach können alle neu ziehen – Punkte aus dieser Runde gibt es keine.',
     close_round: 'Die Runde jetzt für alle schließen? Wer nicht abgehakt hat, hat „nicht geschafft“; Wörter und Punkte werden sichtbar. Die nächste Runde beginnt wie immer am Freitagnachmittag.',
     trial_end: 'Die Proberunde jetzt für alle beenden und auflösen?',
   }
@@ -399,7 +400,9 @@ function OwnerPanel({ round, busy, onOwner }) {
           <p className="text-sm text-ink-2">{ask[confirm]}</p>
           <div className="mt-3 flex gap-2">
             <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setConfirm(null)}>Abbrechen</Button>
-            <Button className="flex-1" disabled={busy} onClick={() => run(confirm)}>{confirm === 'trial_end' ? 'Beenden' : 'Schließen'}</Button>
+            <Button className="flex-1" disabled={busy} onClick={() => run(confirm)}>
+              {{ trial_end: 'Beenden', restart_round: 'Neu starten', close_round: 'Schließen' }[confirm]}
+            </Button>
           </div>
         </div>
       ) : round.trial ? (
@@ -413,6 +416,12 @@ function OwnerPanel({ round, busy, onOwner }) {
             Proberunde: zum Vorführen, jederzeit, ohne Punkte. Die Wochenrunde ruht solange und geht danach unverändert weiter.
           </p>
           <Button variant="secondary" className="mt-3 w-full" disabled={busy} onClick={() => run('trial_start')}>Proberunde starten</Button>
+          <Button variant={round.phase === 'closed' ? 'primary' : 'outline'} className="mt-2 w-full" disabled={busy} onClick={() => setConfirm('restart_round')}>
+            Runde neu starten
+          </Button>
+          {round.phase === 'closed' && (
+            <p className="mt-1 text-center text-xs text-ink-3">Öffnet die Runde dieser Woche wieder, alles beginnt von vorn.</p>
+          )}
           {round.phase !== 'closed' && (
             <button type="button" disabled={busy} onClick={() => setConfirm('close_round')} className="mt-3 w-full text-sm font-medium text-ink-3 underline">
               Runde jetzt schließen (z. B. Meeting fällt aus)
