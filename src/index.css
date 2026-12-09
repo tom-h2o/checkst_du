@@ -9,7 +9,7 @@
   --line: #e7e1d9;
   --ink: #1f1b16;
   --ink-2: #5c544a;
-  --ink-3: #8a8175;
+  --ink-3: #6e665b; /* mind. 4.5:1 auf allen Flaechen (WCAG AA) */
   --accent: #6d28d9;
   --accent-ink: #ffffff;
   --accent-soft: #f0eafd;
@@ -34,7 +34,7 @@
   --line: #332e27;
   --ink: #f3eee7;
   --ink-2: #b9b0a3;
-  --ink-3: #857c70;
+  --ink-3: #9c9285;
   --accent: #b69df8;
   --accent-ink: #1b1035;
   --accent-soft: #2c2247;

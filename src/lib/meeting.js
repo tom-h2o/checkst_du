@@ -105,6 +105,12 @@ export const monthName = (month) =>
 /** Platz in einer sortierten Rangliste; gleiche Punktzahl teilt sich den Platz. */
 export const rankOf = (board, player, scope = 'month') => board.filter((p) => p[scope] > player[scope]).length + 1
 
+/**
+ * Ist gerade Meeting-Zeit? Ab Meeting-Beginn (bzw. in einer Proberunde) bis
+ * zum Schluss der Runde - dann gehoert das Spiel auf der Startseite nach oben.
+ */
+export const meetingNow = (game) => Boolean(game?.round && game.round.phase !== 'closed' && (game.round.canSay || game.round.phase === 'countdown'))
+
 /** Minuten bis zu einem Zeitpunkt (ISO), aufgerundet und nie negativ. */
 export const minutesLeft = (iso, now = Date.now()) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 60_000))
 

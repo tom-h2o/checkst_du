@@ -42,7 +42,7 @@ export default function MeetingRules({ game, vocab = [] }) {
         <ul className="mt-3 space-y-2 text-sm">
           <li><strong>Ab {weekEnd}:</strong> Eine neue Runde beginnt. Du kannst dein Wort ziehen.</li>
           <li><strong>{describeMeetingTime(meeting)}:</strong> Das Meeting. Sag dein Wort!</li>
-          <li><strong>Danach:</strong> Abhaken und tippen. {rules.tipMinutes} Minuten nach dem ersten „Untergebracht“ wird aufgelöst.</li>
+          <li><strong>Danach:</strong> Abhaken und Tipps abgeben. {rules.tipMinutes} Minuten nach dem ersten „Untergebracht“ wird aufgelöst.</li>
           <li><strong>Spätestens {weekEnd}:</strong> Die Runde endet, die nächste beginnt.</li>
         </ul>
       </section>
@@ -68,17 +68,17 @@ export default function MeetingRules({ game, vocab = [] }) {
         </p>
       </Step>
 
-      <Step n={4} title="Tippen">
+      <Step n={4} title="Tipp abgeben">
         <p>Rate bei jeder Person, welches Wort sie hatte. Du kannst tippen, sobald jemand ein Wort festgelegt hat.</p>
         <p>Du kannst deinen Tipp <strong>ändern, bis die Runde schließt</strong>. Ein falscher Tipp kostet nichts.</p>
-        <p>Tippen dürfen alle – auch wer selbst kein Wort hat.</p>
+        <p>Einen Tipp abgeben dürfen alle – auch wer selbst kein Wort hat.</p>
       </Step>
 
       <Step n={5} title="Auflösung">
         <p>Die Runde schließt, sobald eins davon eintritt:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>{rules.tipMinutes} Minuten nach dem ersten „Untergebracht“,</li>
-          <li>alle mit Wort haben abgehakt und bei allen anderen getippt (die App warnt vor dem letzten Tipp),</li>
+          <li>alle mit Wort haben abgehakt und bei allen anderen einen Tipp abgegeben (die App warnt vor dem letzten Tipp),</li>
           <li>spätestens {weekEnd}.</li>
         </ul>
         <p>Wer bis dahin nicht abgehakt hat, hat „nicht geschafft“.</p>
@@ -99,7 +99,7 @@ export default function MeetingRules({ game, vocab = [] }) {
         <ul className="mt-3 list-disc space-y-2 pl-5 text-ink-2">
           <li><strong>Ehrensache:</strong> Ob dein Wort gefallen ist, entscheidest du selbst. Schummeln macht das Spiel kaputt.</li>
           <li>Wörter im Spiel: {pool}. Derbe, abwertende und sexuelle Wörter werden nie gezogen.</li>
-          <li>Die Übersicht aktualisiert sich von selbst. Kleine Hinweise zeigen, wer ein Wort hat, wer abgehakt hat und wie lange noch getippt werden kann.</li>
+          <li>Die Übersicht aktualisiert sich von selbst. Kleine Hinweise zeigen, wer ein Wort hat, wer abgehakt hat und wie lange noch Tipps abgegeben werden können.</li>
           <li><strong>Proberunde:</strong> Zum Ausprobieren kann der Besitzer der App jederzeit eine Proberunde starten. Sie läuft wie eine echte Runde, nur ohne Warten aufs Meeting und ohne Punkte.</li>
           <li>Fällt das Meeting aus oder endet es früh, kann der Besitzer die Runde vorzeitig schließen. Er kann sie auch neu starten: Dann wird alles aus dieser Runde verworfen, und alle ziehen neu.</li>
           <li>Das Spiel ändert nichts an deinem Lernstand.</li>
