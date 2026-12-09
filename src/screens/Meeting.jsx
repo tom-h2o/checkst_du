@@ -252,7 +252,7 @@ export default function Meeting({ onClose, initialView = 'hub' }) {
         <Button variant="secondary" className="w-full" disabled={busy || draw.redrawsLeft === 0} onClick={redraw}>
           <Icon name="shuffle" size={18} /> {draw.redrawsLeft > 0 ? 'Neu ziehen' : 'Neu ziehen schon genutzt'}
         </Button>
-        <p className="text-center text-xs text-ink-3">
+        <p className="text-center text-sm text-ink-3">
           {draw.redrawsLeft > 0
             ? `Nur ${draw.redrawsLeft === 1 ? 'einmal' : `${draw.redrawsLeft}-mal`} möglich – die drei Wörter hier sind dann weg.`
             : 'Such dir eins der drei Wörter aus.'}
@@ -353,26 +353,28 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
             </>
           )}
         </p>
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => onAsk(null)}>Doch nicht</Button>
-          <Button className="flex-1" disabled={busy} onClick={() => onResolve(confirm)}>
+        <div className="mt-3 grid gap-2">
+          <Button disabled={busy} onClick={() => onResolve(confirm)}>
             {busy ? <Spinner /> : confirm ? 'Ja, untergebracht' : 'Ja, nicht geschafft'}
           </Button>
+          <Button variant="outline" disabled={busy} onClick={() => onAsk(null)}>Doch nicht</Button>
         </div>
       </div>
     )
   }
   return (
-    <div className="space-y-2">
-      <div className="flex gap-2">
-        <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => onAsk(false)}>Nicht geschafft</Button>
-        <Button className="flex-1" disabled={busy || !canSay} onClick={() => onAsk(true)}>
+    <div className="grid gap-2">
+      {canSay ? (
+        <Button disabled={busy} onClick={() => onAsk(true)}>
           <Icon name="check" size={18} /> Untergebracht
         </Button>
-      </div>
-      {!canSay && (
-        <p className="text-center text-xs text-ink-3">„Untergebracht“ geht ab Meeting-Beginn ({weekdayClock(game.round.meetingAt)}).</p>
+      ) : (
+        // Vor dem Meeting kein ausgegrauter Button, sondern ein klarer Hinweis
+        <p className="rounded-2xl bg-raised px-4 py-3 text-center text-sm text-ink-2">
+          „Untergebracht“ abhaken ab Meeting-Beginn: <span className="font-medium text-ink">{weekdayClock(game.round.meetingAt)}</span>
+        </p>
       )}
+      <Button variant="secondary" disabled={busy} onClick={() => onAsk(false)}>Nicht geschafft</Button>
     </div>
   )
 }
@@ -420,7 +422,7 @@ function OwnerPanel({ round, busy, onOwner }) {
             Runde neu starten
           </Button>
           {round.phase === 'closed' && (
-            <p className="mt-1 text-center text-xs text-ink-3">Öffnet die Runde dieser Woche wieder, alles beginnt von vorn.</p>
+            <p className="mt-1 text-center text-sm text-ink-3">Öffnet die Runde dieser Woche wieder, alles beginnt von vorn.</p>
           )}
           {round.phase !== 'closed' && (
             <button type="button" disabled={busy} onClick={() => setConfirm('close_round')} className="mt-3 w-full text-sm font-medium text-ink-3 underline">
@@ -487,7 +489,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
           </>
         ) : round.phase === 'countdown' ? (
           <p className="mt-4 text-ink-2">
-            In dieser {round.trial ? 'Proberunde' : 'Runde'} hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Tippen kannst du trotzdem.
+            In dieser {round.trial ? 'Proberunde' : 'Runde'} hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Einen Tipp abgeben kannst du trotzdem.
           </p>
         ) : (
           <>
@@ -507,7 +509,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
                 <Button className="mt-4 w-full" disabled={busy || !game.canDraw} onClick={onDraw}>
                   {busy ? <Spinner /> : <Icon name="chat" size={18} />} Drei Wörter ziehen
                 </Button>
-                <p className="mt-2 text-center text-xs text-ink-3">Einmal neu ziehen ist erlaubt. Ziehen geht, bis die erste Person ihr Wort untergebracht hat.</p>
+                <p className="mt-2 text-center text-sm text-ink-3">Einmal neu ziehen ist erlaubt. Ziehen geht, bis die erste Person ihr Wort untergebracht hat.</p>
               </>
             )}
           </>
@@ -542,7 +544,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
                     </p>
                   </div>
                   <Button variant={t.myTip ? 'outline' : 'secondary'} className="min-h-10 shrink-0 px-4 text-sm" onClick={() => onTip(t)}>
-                    {t.myTip ? 'Ändern' : 'Tippen'}
+                    {t.myTip ? 'Tipp ändern' : 'Tipp abgeben'}
                   </Button>
                 </li>
               ))}
@@ -584,7 +586,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
               </li>
             ))}
           </ol>
-          <p className="mt-2 text-xs text-ink-3">Punkte zählen, sobald eine Runde aufgelöst ist.</p>
+          <p className="mt-2 text-sm text-ink-3">Punkte zählen, sobald eine Runde aufgelöst ist.</p>
         </section>
       )}
 
@@ -684,7 +686,7 @@ function TipPicker({ target, vocab, pool, busy, onTip }) {
           <div className="mt-3 flex gap-2">
             <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setPicked(null)}>Doch nicht</Button>
             <Button className="flex-1" disabled={busy} onClick={() => onTip(picked)}>
-              {busy ? <Spinner /> : target.closing ? 'Tippen und Runde schließen' : 'Tipp abgeben'}
+              {busy ? <Spinner /> : target.closing ? 'Tipp abgeben und Runde schließen' : 'Tipp abgeben'}
             </Button>
           </div>
         </div>
