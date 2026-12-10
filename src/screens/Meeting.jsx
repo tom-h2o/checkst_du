@@ -29,7 +29,11 @@ const POLL_MS = 20_000
  * Stand haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle
  * dieselbe Runde und dieselbe Rangliste sehen.
  */
-export default function Meeting({ onClose, initialView }) {
+/**
+ * @param {{ onClose: () => void, initialView?: string, start?: 'draw' }} props
+ *   start "draw": von der Startseite aus direkt zur Auswahl (ziehen, falls noch keine da ist)
+ */
+export default function Meeting({ onClose, initialView, start }) {
   const [deck] = useState(() => deckOf(getState().deck))
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
@@ -55,6 +59,8 @@ export default function Meeting({ onClose, initialView }) {
     loadGame().then((ok) => {
       setLoading(false)
       if (!ok) setError('Der Spielstand ließ sich nicht laden. Bist du online?')
+      // Von der Startseite "Drei Wörter ziehen": gleich zur Auswahl (beim ersten Mal erst nach der Anleitung).
+      else if (start === 'draw' && view !== 'guide') openDraw()
     })
     // Solange die Ansicht offen und sichtbar ist, den Stand regelmaessig neu holen.
     const timer = setInterval(() => {
@@ -95,12 +101,14 @@ export default function Meeting({ onClose, initialView }) {
     setView('hub')
   }
 
-  /** Zur Auswahl: vorhandene zeigen, sonst auf dem Server ziehen. */
+  /** Zur Auswahl: vorhandene zeigen, sonst auf dem Server ziehen. Liest den neuesten Stand. */
   function openDraw() {
     setError('')
     setPicked(null)
-    if (draw) setView('draw')
-    else act({ action: 'draw' }, () => setView('draw'))
+    const current = getState().game
+    if (current?.draw) setView('draw')
+    else if (current?.canDraw) act({ action: 'draw' }, () => setView('draw'))
+    else setView('hub')
   }
 
   const redraw = () => {
@@ -291,7 +299,7 @@ export default function Meeting({ onClose, initialView }) {
   }
 
   if (view === 'guide') {
-    return <MeetingGuide game={game?.round ? game : null} onDone={back} onRules={() => setView('rules')} />
+    return <MeetingGuide game={game?.round ? game : null} onDone={start === 'draw' ? openDraw : back} onRules={() => setView('rules')} />
   }
 
   return (

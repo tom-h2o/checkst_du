@@ -13,7 +13,7 @@ import Stats from './screens/Stats.jsx'
 import Settings from './screens/Settings.jsx'
 
 const TABS = [
-  { name: 'home', label: 'Lernen', icon: 'home' },
+  { name: 'home', label: 'Start', icon: 'home' },
   { name: 'stats', label: 'Statistik', icon: 'chart' },
   { name: 'settings', label: 'Einstellungen', icon: 'settings' },
 ]
@@ -58,7 +58,7 @@ export default function App() {
   } else if (auth === 'needed') {
     content = <Login />
   } else if (session?.kind === 'meeting') {
-    content = <Meeting initialView={session.view} onClose={() => setSession(null)} />
+    content = <Meeting initialView={session.view} start={session.start} onClose={() => setSession(null)} />
   } else if (session?.kind === 'random') {
     content = <Random onClose={() => setSession(null)} />
   } else if (session) {
