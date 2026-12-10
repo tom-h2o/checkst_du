@@ -10,6 +10,7 @@ import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
 import MeetingRules from './MeetingRules.jsx'
+import MeetingGuide, { guideSeen } from './MeetingGuide.jsx'
 
 const points = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`
 const message = (err) => (err.code === 'offline' ? 'Dafür brauchst du eine Internetverbindung.' : err.message)
@@ -28,14 +29,15 @@ const POLL_MS = 20_000
  * Stand haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle
  * dieselbe Runde und dieselbe Rangliste sehen.
  */
-export default function Meeting({ onClose, initialView = 'hub' }) {
+export default function Meeting({ onClose, initialView }) {
   const [deck] = useState(() => deckOf(getState().deck))
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
   const game = useStore((s) => s.game)
   const owner = useStore((s) => s.me.owner)
 
-  const [view, setView] = useState(initialView) // hub | draw | challenge | tip | outcome | rules
+  // Beim ersten Oeffnen zeigt das Spiel seine Kurzanleitung.
+  const [view, setView] = useState(() => initialView ?? (guideSeen() ? 'hub' : 'guide')) // hub | draw | challenge | tip | outcome | rules | guide
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
   const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
@@ -293,6 +295,7 @@ export default function Meeting({ onClose, initialView = 'hub' }) {
         onDraw={openDraw}
         onOpen={() => setView('challenge')}
         onRules={() => setView('rules')}
+        onGuide={() => setView('guide')}
         onTip={(t) => {
           setTargetId(t.id)
           setError('')
@@ -300,6 +303,10 @@ export default function Meeting({ onClose, initialView = 'hub' }) {
         }}
       />
     )
+  }
+
+  if (view === 'guide') {
+    return <MeetingGuide game={game?.round ? game : null} onDone={back} onRules={() => setView('rules')} />
   }
 
   return (
@@ -436,7 +443,7 @@ function OwnerPanel({ round, busy, onOwner }) {
 }
 
 /** Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
-function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onOwner }) {
+function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onOwner }) {
   const [scope, setScope] = useState('month') // month | total
   const others = game.players.length > 1
   const stats = meetingStats(history)
@@ -624,13 +631,18 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
 
       {owner && <OwnerPanel round={round} busy={busy} onOwner={onOwner} />}
 
-      <button type="button" onClick={onRules} className="flex w-full items-center justify-between gap-3 rounded-3xl bg-surface p-5 text-left shadow-card active:opacity-80">
-        <span>
-          <span className="block text-sm font-semibold">Spielregeln</span>
-          <span className="block text-sm text-ink-3">Alles zum Ablauf, in einfachen Worten.</span>
-        </span>
-        <Icon name="arrow" size={18} className="shrink-0 text-ink-3" />
-      </button>
+      <section className="rounded-3xl bg-surface p-5 shadow-card">
+        <button type="button" onClick={onGuide} className="flex w-full items-center justify-between gap-3 text-left active:opacity-80">
+          <span>
+            <span className="block text-sm font-semibold">So geht’s</span>
+            <span className="block text-sm text-ink-2">Das Spiel in 6 Schritten, kurz erklärt.</span>
+          </span>
+          <Icon name="arrow" size={18} className="shrink-0 text-ink-2" />
+        </button>
+        <button type="button" onClick={onRules} className="mt-3 py-1 text-sm font-medium text-accent">
+          Alle Regeln im Detail
+        </button>
+      </section>
     </div>
   )
 }
