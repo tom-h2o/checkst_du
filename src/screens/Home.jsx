@@ -61,15 +61,17 @@ function MeetingTeaser({ onStart, onRules }) {
       : round?.phase === 'countdown'
         ? 'Jemand hat sein Wort schon untergebracht – jetzt werden nur noch Tipps abgegeben.'
         : 'Drei Wörter ziehen, eins aussuchen und im nächsten Meeting unauffällig unterbringen.'
-  const label = mine?.status === 'open' && round?.canSay
-    ? 'Wort abhaken'
-    : toTip > 0
-      ? 'Tipp abgeben'
-      : hasDraw
-        ? 'Auswahl ansehen'
-        : game?.canDraw
-          ? 'Drei Wörter ziehen'
-          : 'Zum Spiel'
+  // Was gerade ansteht; "Ziehen" und "Auswahl ansehen" springen direkt zur Auswahl,
+  // statt erst in der Übersicht denselben Button noch einmal zu zeigen.
+  const [label, start] = mine?.status === 'open' && round?.canSay
+    ? ['Wort abhaken']
+    : hasDraw
+      ? ['Auswahl ansehen', 'draw']
+      : game?.canDraw
+        ? ['Drei Wörter ziehen', 'draw']
+        : toTip > 0
+          ? ['Tipp abgeben']
+          : ['Zum Spiel']
   const urgent = hasDraw || toTip > 0 || game?.canDraw || (mine?.status === 'open' && round?.canSay)
   return (
     <Section title="Meeting-Challenge" hint={hint}>
@@ -83,7 +85,7 @@ function MeetingTeaser({ onStart, onRules }) {
           ))}
         </ul>
       )}
-      <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={onStart}>
+      <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={() => onStart(start)}>
         <Icon name="chat" size={18} /> {label}
       </Button>
       <button type="button" onClick={onRules} className="mt-3 block text-sm font-medium text-accent">
@@ -146,7 +148,7 @@ export default function Home({ onStart, onNavigate }) {
 
       {/* Reihenfolge: zuerst das Spiel, dann Stöbern, dann Lernen. */}
       {deck.meetingMode && data.vocab.length > 0 && (
-        <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} onRules={() => onStart({ kind: 'meeting', view: 'guide' })} />
+        <MeetingTeaser onStart={(start) => onStart({ kind: 'meeting', start })} onRules={() => onStart({ kind: 'meeting', view: 'guide' })} />
       )}
 
       {deck.randomMode && data.vocab.length > 0 && (
