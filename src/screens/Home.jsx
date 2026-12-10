@@ -87,7 +87,7 @@ function MeetingTeaser({ onStart, onRules }) {
         <Icon name="chat" size={18} /> {label}
       </Button>
       <button type="button" onClick={onRules} className="mt-3 block text-sm font-medium text-accent">
-        So wird gespielt – alle Regeln
+        So geht’s – kurz erklärt
       </button>
       {others && me && (
         <p className="mt-1 text-sm text-ink-3">
@@ -105,7 +105,7 @@ export default function Home({ onStart, onNavigate }) {
   const showMeeting = deck.meetingMode && data.vocab.length > 0
   const meetingFirst = showMeeting && meetingNow(game?.round ? game : null)
   const meeting = showMeeting && (
-    <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} onRules={() => onStart({ kind: 'meeting', view: 'rules' })} />
+    <MeetingTeaser onStart={() => onStart({ kind: 'meeting' })} onRules={() => onStart({ kind: 'meeting', view: 'guide' })} />
   )
   const date = today()
 
