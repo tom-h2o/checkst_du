@@ -12,7 +12,6 @@ export const MEETING_WORDS = 3
 /** Spielregeln - der Server setzt sie durch, die App zeigt sie an. */
 export const RULES = {
   redraws: 1, // so oft darf man neu ziehen, bevor man sich festlegt
-  drawMinutes: 30, // so lange bleibt eine Auswahl reserviert, ohne dass ein Wort gewaehlt ist
   tipMinutes: 90, // so lange laeuft die Runde nach dem ersten "Untergebracht" noch
   // Wochenschluss: Dann endet die Runde spaetestens, und die naechste beginnt (0 = Sonntag).
   weekEnd: { weekday: 5, hour: 16 },

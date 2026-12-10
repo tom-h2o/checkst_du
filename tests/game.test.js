@@ -130,23 +130,38 @@ describe('Meeting-Spiel: Ziehen und Festlegen', () => {
     await expect(chooseWord(store, 'Tom', second.options[0], at(MONDAY))).rejects.toMatchObject({ code: 'already_chosen' })
   })
 
-  it('laesst nach dem Zurueckgeben erst am naechsten Tag wieder ziehen', async () => {
+  it('haelt die Auswahl reserviert, auch ueber Tage, bis jemand untergebracht hat', async () => {
     const { store, view } = await setup()
     await drawWords(store, 'Tom', at(MONDAY), rng)
-    await passDraw(store, 'Tom', at(MONDAY))
-    expect(await view('Tom', MONDAY)).toMatchObject({ draw: null, passed: true, canDraw: false })
-    await expect(drawWords(store, 'Tom', at('2026-11-23T18:00:00+01:00'), rng)).rejects.toMatchObject({ code: 'passed' })
-    await drawWords(store, 'Tom', at('2026-11-24T08:00:00+01:00'), rng)
-    expect((await view('Tom', '2026-11-24T08:00:00+01:00')).draw.options).toHaveLength(3)
+    const options = (await view('Tom', MONDAY)).draw.options
+    // App geschlossen, zwei Tage spaeter: dieselbe Auswahl, noch waehlbar.
+    const later = await view('Tom', '2026-11-25T18:00:00+01:00')
+    expect(later.draw.options).toEqual(options)
+    expect(later).not.toHaveProperty('passed')
+    await chooseWord(store, 'Tom', options[2], at('2026-11-26T08:59:00+01:00'))
+    expect((await view('Tom', '2026-11-26T09:00:00+01:00')).mine.wordId).toBe(options[2])
   })
 
-  it('gibt liegengebliebene Auswahlen nach 30 Minuten frei', async () => {
+  it('gibt nach dem Zurueckgeben dieselbe Auswahl zurueck - neu ziehen bleibt einmalig', async () => {
     const { store, view } = await setup()
     await drawWords(store, 'Tom', at(MONDAY), rng)
-    expect((await view('Tom', '2026-11-23T10:29:00+01:00')).draw).not.toBeNull()
-    const later = await view('Tom', '2026-11-23T10:31:00+01:00')
-    expect(later).toMatchObject({ draw: null, passed: true })
-    await expect(chooseWord(store, 'Tom', '1', at('2026-11-23T10:31:00+01:00'))).rejects.toMatchObject({ code: 'no_draw' })
+    await redrawWords(store, 'Tom', at(MONDAY), rng)
+    const second = (await view('Tom', MONDAY)).draw.options
+    // Aeltere App-Versionen konnten zurueckgeben; wer wieder zieht, bekommt dieselben Woerter.
+    await passDraw(store, 'Tom', at(MONDAY))
+    expect(await view('Tom', MONDAY)).toMatchObject({ draw: null, canDraw: true })
+    await drawWords(store, 'Tom', at('2026-11-23T10:05:00+01:00'), rng)
+    const back = (await view('Tom', '2026-11-23T10:05:00+01:00')).draw
+    expect(back).toMatchObject({ options: second, redrawsLeft: 0 })
+
+    // Hat sich inzwischen jemand eins der Woerter geholt, kommt dafuer ein anderes.
+    await passDraw(store, 'Tom', at('2026-11-23T10:06:00+01:00'))
+    await drawWords(store, 'Anna', at('2026-11-23T10:07:00+01:00'), rng)
+    const annaOptions = (await view('Anna', '2026-11-23T10:07:00+01:00')).draw.options
+    expect(annaOptions.some((id) => second.includes(id))).toBe(false)
+    await drawWords(store, 'Tom', at('2026-11-23T10:08:00+01:00'), rng)
+    const again = (await view('Tom', '2026-11-23T10:08:00+01:00')).draw.options
+    expect(again).toEqual(second)
   })
 
   it('zieht nur aus dem gemeinsamen Wortpool, nie derbe Woerter', async () => {
@@ -416,8 +431,8 @@ describe('Meeting-Spiel: Besitzer', () => {
     const later = '2026-11-23T10:06:00+01:00'
     const tom = await view('Tom', later)
     expect(tom.round).toMatchObject({ id: '2026-11-27', phase: 'pick' })
-    // Auch wer heute schon zurueckgegeben hat, darf wieder ziehen.
-    expect(tom).toMatchObject({ canDraw: true, passed: false, mine: null, feed: [], targets: [] })
+    // Nach dem Neustart beginnt auch die Auswahl von vorn.
+    expect(tom).toMatchObject({ canDraw: true, mine: null, feed: [], targets: [] })
     expect((await view('Anna', later)).mine).toBeNull()
     // Die Zeilen bleiben im Sheet stehen, aber markiert.
     expect(rows(store, 'Challenges').slice(1).map((r) => r[1])).toEqual(['2026-11-27 neu gestartet', '2026-11-27 neu gestartet'])

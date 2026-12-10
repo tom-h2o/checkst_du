@@ -104,7 +104,7 @@ Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf.
 **Das Meeting-Spiel** läuft in Wochenrunden:
 
 1. **Eine Runde je Woche**, von Freitag 16 Uhr bis zum nächsten Freitag 16 Uhr. Dazwischen liegt das Meeting (Standard: Freitag, 9 Uhr).
-2. Wer mitspielt, zieht drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt 30 Minuten reserviert. Wer keins nimmt („Heute keins nehmen“ oder die Frist verstreichen lässt), kann an dem Tag nicht noch einmal ziehen – sonst ließe sich das Neuziehen umgehen.
+2. Wer mitspielt, zieht drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt reserviert, auch wenn man die App schließt – gewählt werden kann bis zum ersten „Untergebracht“.
 3. **Ein Wort je Runde, und festgelegt ist festgelegt.** Jedes Wort gibt es in einer Runde nur einmal: Was jemand hat oder gerade zur Auswahl hat, wird nicht noch einmal gezogen.
 4. Nach dem Meeting hakt man selbst ab. **„Untergebracht“ geht erst ab Meeting-Beginn**, ist Ehrensache und bringt **3 Punkte**.
 5. **Das erste „Untergebracht“ sperrt das Ziehen** – wer bis dahin kein Wort hat, spielt in dieser Runde nicht mit – und startet **90 Minuten Countdown**.

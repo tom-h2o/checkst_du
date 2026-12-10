@@ -50,7 +50,7 @@ export default function MeetingRules({ game, vocab = [] }) {
       <Step n={1} title="Wort ziehen">
         <p>Tippe auf „Drei Wörter ziehen“ und such dir eins der drei aus.</p>
         <p>Gefällt dir keins? Du darfst <strong>einmal neu ziehen</strong>. Die ersten drei sind dann weg.</p>
-        <p>Du hast {rules.drawMinutes} Minuten Zeit zum Aussuchen. Nimmst du keins, kannst du erst am nächsten Tag wieder ziehen.</p>
+        <p>Lass dir Zeit: Deine drei Wörter bleiben für dich reserviert, auch wenn du die App zwischendurch schließt – bis die erste Person im Meeting „Untergebracht“ meldet.</p>
         <p><strong>Ein Wort pro Runde.</strong> Einmal festgelegt, lässt es sich nicht mehr tauschen.</p>
         <p>Niemand sonst bekommt dein Wort. Die anderen sehen nur, dass du eins hast – nicht, welches.</p>
       </Step>
