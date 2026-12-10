@@ -182,8 +182,9 @@ function roundInfo(window, challenges, tips, now, forced) {
 /**
  * Rechnet den Stand zum Zeitpunkt `now` aus: die laufende Runde, alle Runden
  * mit Challenges, und raeumt Liegengebliebenes auf (expired: true) - eine
- * Auswahl ohne Wort verfaellt nach RULES.drawMinutes oder sobald das Ziehen
- * gesperrt ist; ein Wort ohne Abhaken gilt zum Schluss als nicht geschafft.
+ * Auswahl ohne Wort bleibt reserviert, bis das Ziehen gesperrt ist (erstes
+ * "Untergebracht" oder Schluss); ein Wort ohne Abhaken gilt zum Schluss als
+ * nicht geschafft.
  */
 export function evaluate(state, now = new Date()) {
   const weekly = roundAt(now, state.meeting)
@@ -201,10 +202,9 @@ export function evaluate(state, now = new Date()) {
   const challenges = state.challenges.map((c) => {
     const round = info(c.round)
     if (c.status === STATUS.drawn) {
-      const started = ms(c.started)
-      const limits = [Number.isFinite(started) ? started + RULES.drawMinutes * MINUTE : now.getTime()]
-      if (round.firstSaid != null) limits.push(round.firstSaid)
-      if (round.closedAt != null) limits.push(round.closedAt)
+      // Keine Frist: Die Auswahl gilt, bis das Ziehen fuer alle gesperrt ist.
+      const limits = [round.firstSaid, round.closedAt].filter((t) => t != null)
+      if (limits.length === 0) return c
       const end = Math.min(...limits)
       return end > now.getTime() ? c : { ...c, status: STATUS.cancelled, done: stamp(new Date(end)), expired: true }
     }
@@ -252,14 +252,12 @@ export function leaderboard(ev, players) {
 }
 
 /**
- * Hat jemand heute in dieser Runde schon gezogen und kein Wort genommen
- * (zurueckgegeben oder verfallen)? Dann ist er fuer heute raus - sonst liesse
- * sich die Regel "einmal neu ziehen" durch Zurueckgeben und Neuziehen umgehen.
+ * Die letzte Auswahl dieser Runde, die jemand ohne Wort zurueckgegeben hat (oder
+ * die in aelteren Versionen nach 30 Minuten verfallen ist). Wer wieder zieht,
+ * bekommt sie zurueck - so laesst sich "einmal neu ziehen" nicht umgehen.
  */
-export const passedToday = (ev, me) =>
-  ev.challenges.some(
-    (c) => c.round === ev.current.id && c.player === me && c.status === STATUS.cancelled && !c.wordId && c.options.length > 0 && dayOf(c.started) === dayOf(ev.now),
-  )
+const lastDrawOf = (ev, me) =>
+  ev.challenges.filter((c) => c.round === ev.current.id && c.player === me && c.status === STATUS.cancelled && !c.wordId && c.options.length > 0).at(-1) ?? null
 
 const myDrawOf = (ev, me) => ev.challenges.find((c) => c.round === ev.current.id && c.player === me && c.status === STATUS.drawn) ?? null
 const myWordOf = (ev, me) => ev.current.parts.find((c) => c.player === me) ?? null
@@ -270,7 +268,6 @@ export function gameView(ev, me) {
   const open = current.phase !== 'closed'
   const draw = open ? myDrawOf(ev, me) : null
   const mine = open ? myWordOf(ev, me) : null
-  const passed = passedToday(ev, me)
 
   const targets = !open
     ? []
@@ -334,12 +331,9 @@ export function gameView(ev, me) {
       ? {
           options: draw.options,
           redrawsLeft: Math.max(0, RULES.redraws - draw.redraws),
-          expires: iso(ms(draw.started) + RULES.drawMinutes * MINUTE),
         }
       : null,
-    canDraw: current.phase === 'pick' && !mine && !draw && !passed,
-    // Heute schon gezogen und kein Wort genommen
-    passed,
+    canDraw: current.phase === 'pick' && !mine && !draw,
     // Eigenes Wort der laufenden Runde
     mine: mine
       ? { id: mine.id, wordId: mine.wordId, word: mine.word, since: dayOf(mine.started), status: mine.status === STATUS.open ? 'open' : mine.status === STATUS.said ? 'said' : 'missed' }
@@ -393,16 +387,21 @@ export async function drawWords(store, me, now = new Date(), rng = Math.random) 
   if (myDrawOf(ev, me)) return // schon gezogen: die Auswahl steht im Stand
   requirePicking(ev)
   if (myWordOf(ev, me)) throw new HttpError(409, 'has_word', 'Du hast in dieser Runde schon ein Wort.')
-  if (passedToday(ev, me)) {
-    throw new HttpError(409, 'passed', 'Du hast heute schon Wörter gezogen und keins genommen. Morgen kannst du wieder ziehen.')
-  }
   const pool = drawPool(ev, me)
   if (pool.length === 0) {
     throw new HttpError(409, 'empty_pool', 'Kein Wort passt zum Filter des Spiels. Der Besitzer der App kann ihn in den Einstellungen lockern.')
   }
+  // Schon einmal gezogen und zurueckgegeben? Dann dieselbe Auswahl wieder -
+  // Woerter, die inzwischen jemand anderes hat, werden ersetzt.
+  const last = lastDrawOf(ev, me)
+  const free = new Set(pool.map((w) => w.id))
+  const kept = last ? last.options.filter((id) => free.has(id)) : []
+  const options = last
+    ? [...kept, ...drawMeeting(pool.filter((w) => !kept.includes(w.id)), teamHistory(ev), last.options, rng)].slice(0, last.options.length)
+    : drawMeeting(pool, teamHistory(ev), [], rng)
   const row = {
     id: newId(now), round: ev.current.id, player: me, wordId: '', word: '', status: STATUS.drawn,
-    started: stamp(now), done: '', options: drawMeeting(pool, teamHistory(ev), [], rng), redraws: 0,
+    started: stamp(now), done: '', options, redraws: last?.redraws ?? 0,
   }
   await store.append(TABS.challenges.title, [challengeToRow(row)])
 
@@ -445,7 +444,7 @@ export async function chooseWord(store, me, wordId, now = new Date()) {
   await saveChallenge(store, { ...draw, wordId: word.id, word: word.term, status: STATUS.open, started: stamp(now) })
 }
 
-/** Auswahl zurueckgeben, ohne ein Wort zu nehmen. */
+/** Auswahl zurueckgeben, ohne ein Wort zu nehmen (nur noch fuer aeltere App-Versionen). */
 export async function passDraw(store, me, now = new Date()) {
   const ev = evaluate(await loadGame(store), now)
   const draw = myDrawOf(ev, me)

@@ -41,7 +41,6 @@ export default function Meeting({ onClose, initialView }) {
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
   const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
-  const [confirmPass, setConfirmPass] = useState(false)
   const [confirmResolve, setConfirmResolve] = useState(null) // true = untergebracht, false = nicht geschafft
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -92,7 +91,6 @@ export default function Meeting({ onClose, initialView }) {
   const back = () => {
     setError('')
     setPicked(null)
-    setConfirmPass(false)
     setConfirmResolve(null)
     setView('hub')
   }
@@ -101,7 +99,6 @@ export default function Meeting({ onClose, initialView }) {
   function openDraw() {
     setError('')
     setPicked(null)
-    setConfirmPass(false)
     if (draw) setView('draw')
     else act({ action: 'draw' }, () => setView('draw'))
   }
@@ -116,7 +113,6 @@ export default function Meeting({ onClose, initialView }) {
     setView('challenge')
   })
 
-  const pass = () => act({ action: 'pass' }, back)
 
   const resolve = (said) => {
     const term = mine.word
@@ -193,7 +189,7 @@ export default function Meeting({ onClose, initialView }) {
         <p className="mt-1 text-ink-2">
           Such dir eins aus und bring es im nächsten Meeting unauffällig unter. Festgelegt ist festgelegt – das Wort lässt sich danach nicht mehr wechseln.
         </p>
-        <p className="mt-2 text-sm text-ink-3">Für dich reserviert bis {clock(draw.expires)} Uhr.</p>
+        <p className="mt-2 text-sm text-ink-3">Die drei Wörter bleiben für dich reserviert – auch wenn du die App schließt. Wählen kannst du bis zum ersten „Untergebracht“ im Meeting.</p>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.ul
             key={draw.options.join(',')}
@@ -241,14 +237,6 @@ export default function Meeting({ onClose, initialView }) {
           </Button>
         </div>
       </div>
-    ) : confirmPass ? (
-      <div className="rounded-2xl bg-raised p-4">
-        <p className="text-sm text-ink-2">Ohne Wort zurückgeben? Dann kannst du heute nicht mehr ziehen, und die Kollegen sind wieder dran.</p>
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setConfirmPass(false)}>Abbrechen</Button>
-          <Button className="flex-1" disabled={busy} onClick={pass}>Zurückgeben</Button>
-        </div>
-      </div>
     ) : (
       <div className="space-y-1">
         <Button variant="secondary" className="w-full" disabled={busy || draw.redrawsLeft === 0} onClick={redraw}>
@@ -259,13 +247,10 @@ export default function Meeting({ onClose, initialView }) {
             ? `Nur ${draw.redrawsLeft === 1 ? 'einmal' : `${draw.redrawsLeft}-mal`} möglich – die drei Wörter hier sind dann weg.`
             : 'Such dir eins der drei Wörter aus.'}
         </p>
-        <button type="button" onClick={() => setConfirmPass(true)} disabled={busy} className="w-full py-1 text-sm font-medium text-ink-3">
-          Heute keins nehmen
-        </button>
       </div>
     )
   } else if (view === 'draw') {
-    // Die Auswahl ist verfallen oder jemand anderes war schneller.
+    // Das Ziehen ist inzwischen gesperrt (erstes "Untergebracht") oder die Runde ist vorbei.
     onBack = back
     body = <p className="px-2 pt-10 text-center text-ink-2">Diese Auswahl gilt nicht mehr.</p>
     footer = <Button className="w-full" onClick={back}>Zur Übersicht</Button>
@@ -509,8 +494,6 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
               <Button className="mt-4 w-full" disabled={busy} onClick={onDraw}>
                 <Icon name="chat" size={18} /> Auswahl ansehen
               </Button>
-            ) : game.passed ? (
-              <p className="mt-4 rounded-2xl bg-raised px-4 py-3 text-sm text-ink-2">Du hast heute schon gezogen und keins genommen. Morgen kannst du wieder ziehen.</p>
             ) : (
               <>
                 <Button className="mt-4 w-full" disabled={busy || !game.canDraw} onClick={onDraw}>
