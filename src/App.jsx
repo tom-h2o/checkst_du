@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { refresh, useStore } from './lib/store.js'
 import { unlockSpeech } from './lib/speech.js'
-import { Icon, Spinner } from './components/ui.jsx'
+import { Icon } from './components/ui.jsx'
+import Splash from './components/Splash.jsx'
 import Login from './screens/Login.jsx'
 import Home from './screens/Home.jsx'
 import Session from './screens/Session.jsx'
@@ -52,9 +53,7 @@ export default function App() {
   let content
   if (auth === 'unknown') {
     content = (
-      <div className="flex h-full items-center justify-center text-ink-3">
-        <Spinner size={24} />
-      </div>
+      <Splash />
     )
   } else if (auth === 'needed') {
     content = <Login />

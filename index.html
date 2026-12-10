@@ -20,9 +20,23 @@
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
       } catch (e) {}
     </script>
+    <style>
+      /* Platzhalter bis die App geladen ist - gleich wie src/components/Splash.jsx */
+      .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #faf8f5; color: #1f1b16; }
+      [data-theme='dark'] .splash { background: #141210; color: #f3eee7; }
+      .splash img { width: 96px; height: 96px; border-radius: 22%; box-shadow: 0 1px 2px rgb(31 27 22 / 0.04), 0 8px 24px rgb(31 27 22 / 0.06); animation: splash-pulse 1.6s ease-in-out infinite; }
+      .splash p { margin: 0; font-family: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; }
+      @keyframes splash-pulse { 50% { transform: scale(1.06); opacity: 0.85; } }
+      @media (prefers-reduced-motion: reduce) { .splash img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="splash" role="status" aria-label="Checkst du? wird geladen">
+        <img src="/favicon.svg" alt="" width="96" height="96" />
+        <p>Checkst du?</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
