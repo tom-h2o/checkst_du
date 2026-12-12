@@ -16,6 +16,39 @@ const digest = (value) => createHash('sha256').update(String(value)).digest()
 
 export const sameSecret = (a, b) => timingSafeEqual(digest(a), digest(b))
 
+// Bremse fuer falsche Zugangscodes: Nach MAX_FAILS Fehlversuchen innerhalb
+// von FAIL_WINDOW muss diese Adresse BLOCK_MS warten. Gilt je Server-Instanz -
+// zusammen mit den langen Zufallscodes reicht das gegen Durchprobieren.
+const MAX_FAILS = 10
+const FAIL_WINDOW = 10 * 60_000
+const BLOCK_MS = 60_000
+const FAIL_DELAY = 400
+const failures = new Map()
+
+const clientOf = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unbekannt').split(',')[0].trim()
+
+/** Wartet, wenn eine Adresse gerade gesperrt ist; sonst nichts. */
+export function checkThrottle(req, now = Date.now()) {
+  const entry = failures.get(clientOf(req))
+  if (entry?.blockedUntil > now) {
+    const seconds = Math.ceil((entry.blockedUntil - now) / 1000)
+    throw new HttpError(429, 'too_many_attempts', `Zu viele falsche Versuche. Bitte warte ${seconds} Sekunden.`)
+  }
+}
+
+/** Merkt sich einen Fehlversuch; ab MAX_FAILS wird die Adresse kurz gesperrt. */
+export function noteFailure(req, now = Date.now()) {
+  const key = clientOf(req)
+  const entry = failures.get(key)
+  const fresh = !entry || now - entry.first > FAIL_WINDOW
+  const next = fresh ? { first: now, count: 1, blockedUntil: 0 } : { ...entry, count: entry.count + 1 }
+  if (next.count >= MAX_FAILS) Object.assign(next, { first: now, count: 0, blockedUntil: now + BLOCK_MS })
+  failures.set(key, next)
+  if (failures.size > 1000) failures.delete(failures.keys().next().value)
+}
+
+export const resetThrottle = () => failures.clear()
+
 const bearer = (req) => {
   const header = req.headers.authorization || ''
   return header.startsWith('Bearer ') ? header.slice(7) : ''
@@ -32,11 +65,17 @@ async function authenticate(req) {
   // Ohne Passwort laeuft nur der lokale Testmodus - nie ein echtes Sheet.
   if (!expected && !isMock()) throw new HttpError(500, 'not_configured', 'APP_PASSWORD ist auf dem Server nicht gesetzt.')
 
+  checkThrottle(req)
   const isOwner = expected ? Boolean(given) && sameSecret(given, expected) : !given
   const users = await readUsers()
   if (isOwner) return publicUser(users[0])
   const hit = given && users.find((u) => !u.owner && sameSecret(given, u.code))
   if (hit) return publicUser(hit)
+  // Nur echte Fehlversuche zaehlen, nicht das Oeffnen der App ohne Code.
+  if (given) {
+    noteFailure(req)
+    await new Promise((done) => setTimeout(done, FAIL_DELAY))
+  }
   throw new HttpError(401, 'unauthorized', 'Zugangscode fehlt oder ist falsch.')
 }
 

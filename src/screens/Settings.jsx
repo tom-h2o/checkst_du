@@ -8,6 +8,7 @@ import {
 import { hasVoice, speak, speechSupported } from '../lib/speech.js'
 import { activeTopics, filterOf, filterVocab, newPerDayOf, topicsOf } from '../lib/filters.js'
 import { Button, Icon, Section, Spinner } from '../components/ui.jsx'
+import Players from './Players.jsx'
 
 function Segmented({ value, options, onChange, label }) {
   return (
@@ -421,6 +422,13 @@ export default function Settings() {
       )}
 
       {/* Gemeinsamer Wortpool des Meeting-Spiels: legt nur der Besitzer fest. */}
+      {/* Wer mitspielen darf: nur der Besitzer verwaltet das. */}
+      {me.owner && (
+        <Section title="Mitspieler" hint="Nur für dich. Jede Person bekommt einen eigenen Code und einen Einladungslink, der direkt anmeldet.">
+          <Players />
+        </Section>
+      )}
+
       {deck.meetingMode && me.owner && data.vocab.length > 0 && (
         <Section title="Meeting-Spiel · Wortpool und Termin" hint="Nur für dich als Besitzer. Gilt für alle Mitspieler, unabhängig von ihrem eigenen Filter.">
           <MeetingAdmin deck={deck} vocab={data.vocab} />
