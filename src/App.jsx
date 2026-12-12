@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { refresh, useStore } from './lib/store.js'
+import { loginFromLink, refresh, useStore } from './lib/store.js'
 import { unlockSpeech } from './lib/speech.js'
 import { Icon } from './components/ui.jsx'
 import Splash from './components/Splash.jsx'
@@ -41,7 +41,8 @@ export default function App() {
   const [session, setSession] = useState(null) // { kind: 'vocab' | 'random' | 'meeting', extraNew?: boolean }
 
   useEffect(() => {
-    refresh()
+    // Einladungslink (?code=...) meldet direkt an; sonst wie gewohnt abgleichen.
+    if (!loginFromLink()) refresh()
   }, [])
 
   // Im Tipp-Ereignis freischalten, sonst bleibt das automatische Vorlesen auf iOS stumm.

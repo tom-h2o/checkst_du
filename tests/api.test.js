@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createMockStore } from '../api/_lib/mock.js'
 import { OWNER_CODE, TABS, ensureSchema } from '../api/_lib/schema.js'
-import { cleanName, isOwnerCode, usersFromRows } from '../api/_lib/users.js'
+import { addUser, cleanName, isOwnerCode, listUsers, newCode, readUsers, removeUser, resetCode, usersFromRows } from '../api/_lib/users.js'
+import { checkThrottle, noteFailure, resetThrottle } from '../api/_lib/http.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
 import { dedupeProgress, isoDate, progressFromRow, slangFromRow } from '../api/_lib/rows.js'
 import { saveProgress } from '../api/progress.js'
@@ -257,5 +258,78 @@ describe('Mehrere Nutzer', () => {
     expect(challenges).toEqual([TABS.challenges.header])
     expect(tipps).toEqual([TABS.tipps.header])
     expect(await ensureSchema(store)).toEqual([])
+  })
+})
+
+describe('Mitspieler verwalten', () => {
+  const setup = async () => {
+    const store = createMockStore({ tabs: [] })
+    await ensureSchema(store)
+    await store.write([{ tab: 'Nutzer', row: 2, values: [['Thomas', OWNER_CODE], ['Olli', 'citynord2']] }])
+    return store
+  }
+
+  it('erzeugt lesbare, zufaellige Codes ohne Doppelte', () => {
+    const seen = new Set()
+    for (let i = 0; i < 200; i++) {
+      const code = newCode(seen)
+      expect(code).toMatch(/^[a-z]+-[a-z]+-[1-9]\d\d$/)
+      expect(seen.has(code)).toBe(false)
+      seen.add(code)
+    }
+    // Auch wenn der Zufall einen vergebenen Code trifft, kommt ein anderer.
+    const sequence = [0, 1, 0, 0, 1, 2, 5]
+    let n = 0
+    const scripted = () => sequence[n++ % sequence.length]
+    const first = newCode(new Set(), scripted)
+    n = 0
+    expect(newCode(new Set([first]), scripted)).not.toBe(first)
+  })
+
+  it('legt Personen an, erzeugt neue Codes und entfernt sie', async () => {
+    const store = await setup()
+    const anna = await addUser(store, '  Anna  ')
+    expect(anna.name).toBe('Anna')
+    await expect(addUser(store, 'anna')).rejects.toMatchObject({ code: 'name_taken' })
+    await expect(addUser(store, '  ')).rejects.toMatchObject({ code: 'bad_request' })
+
+    let users = await listUsers(store)
+    expect(users).toEqual([
+      { name: 'Thomas', owner: true, code: '' },
+      { name: 'Olli', owner: false, code: 'citynord2' },
+      { name: 'Anna', owner: false, code: anna.code },
+    ])
+    expect((await readUsers(store)).find((u) => u.name === 'Anna').code).toBe(anna.code)
+
+    // Neuer Code: der alte gilt nicht mehr
+    const olli = await resetCode(store, 'olli')
+    expect(olli.code).not.toBe('citynord2')
+    users = await readUsers(store)
+    expect(users.find((u) => u.code === 'citynord2')).toBeUndefined()
+    expect(users.find((u) => u.name === 'Olli').code).toBe(olli.code)
+
+    // Entfernen: Zeile geleert, Person weg; der Besitzer laesst sich nicht entfernen
+    await removeUser(store, 'Anna')
+    expect((await listUsers(store)).map((u) => u.name)).toEqual(['Thomas', 'Olli'])
+    await expect(removeUser(store, 'Thomas')).rejects.toMatchObject({ code: 'owner' })
+    await expect(resetCode(store, 'Thomas')).rejects.toMatchObject({ code: 'owner' })
+    await expect(removeUser(store, 'Niemand')).rejects.toMatchObject({ code: 'not_found' })
+    // Eine neue Person landet wieder sauber im Blatt.
+    await addUser(store, 'Colin')
+    expect((await listUsers(store)).map((u) => u.name)).toEqual(['Thomas', 'Olli', 'Colin'])
+  })
+
+  it('bremst nach zu vielen falschen Codes', () => {
+    resetThrottle()
+    const req = { headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } }
+    const other = { headers: { 'x-forwarded-for': '5.6.7.8' } }
+    const t0 = 1_000_000
+    for (let i = 0; i < 9; i++) noteFailure(req, t0 + i)
+    expect(() => checkThrottle(req, t0 + 10)).not.toThrow()
+    noteFailure(req, t0 + 10)
+    expect(() => checkThrottle(req, t0 + 11)).toThrow(expect.objectContaining({ status: 429, code: 'too_many_attempts' }))
+    expect(() => checkThrottle(other, t0 + 11)).not.toThrow()
+    expect(() => checkThrottle(req, t0 + 10 + 60_001)).not.toThrow()
+    resetThrottle()
   })
 })

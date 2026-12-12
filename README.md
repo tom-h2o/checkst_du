@@ -88,16 +88,15 @@ Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf.
 
 „Checkst du?“ kann mehrere Nutzer haben. Jeder meldet sich mit einem eigenen Zugangscode an, lernt mit eigenem Lernstand und spielt in einer gemeinsamen Rangliste.
 
-**Kollegen einladen:** Im Sheet gibt es das Blatt „Nutzer“ mit den Spalten `Name` und `Zugangscode`.
+**Kollegen einladen:** In der App unter **Einstellungen → Mitspieler** (nur für den Besitzer):
 
-| Name | Zugangscode |
-| --- | --- |
-| Tom | `APP-PASSWORT` |
-| Anna | `ein-eigener-code` |
+- **Hinzufügen:** Name eingeben – die App erzeugt einen zufälligen, gut lesbaren Code wie `fuchs-melone-427` und trägt beides ins Blatt „Nutzer“ ein.
+- **Einladen:** teilt (oder kopiert) eine Nachricht mit Einladungslink und Code. Der Link (`…/?code=…`) meldet direkt an; der Code steht dabei, weil sich auf dem iPhone die App auf dem Home-Bildschirm die Anmeldung aus Safari nicht immer merkt.
+- **Neuer Code:** Der alte Code (und Link) gilt sofort nicht mehr, z. B. wenn jemand seinen Code weitergegeben hat.
+- **Entfernen:** Die Person kann sich nicht mehr anmelden; Lernstand und Punkte bleiben im Sheet.
 
-- Die Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) steht für dich: wer sich mit dem `APP_PASSWORD` aus Vercel anmeldet. Die App legt sie mit dem Namen „Ich“ an – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen.
-- Für jede weitere Person eine Zeile mit Namen und einem Code aus mindestens sechs Zeichen. Namen und Codes müssen eindeutig sein. Dann Adresse und Code weitergeben.
-- Zeile löschen sperrt den Zugang (nach spätestens einer halben Minute). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
+Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten. Du selbst meldest dich mit dem `APP_PASSWORD` aus Vercel an. Im Blatt „Nutzer“ steht deine Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) und dem Namen „Ich“ – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen. Von Hand eingetragene Codes funktionieren weiterhin (mindestens sechs Zeichen, eindeutig). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
+
 - Lernstand und Verlauf aller stehen in den gemeinsamen Blättern „Lernstand“ und „Verlauf“; die Spalte `Nutzer` nennt, wem eine Zeile gehört. Wortliste, Runden, Challenges und Tipps sind ohnehin gemeinsam.
 - Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller – und die geheimen Wörter der laufenden Runde. Nimm zufällige Codes, keine Reihe wie `team1`, `team2`: Wer einen fremden Code errät, sieht das Wort dieser Person. Erinnerungen per Push gibt es nur für dich.
 

@@ -193,6 +193,36 @@ function handleError(err, deck = state.deck) {
   }
 }
 
+/**
+ * Anmeldung ueber einen Einladungslink (?code=...). Der Code verschwindet
+ * sofort aus der Adresszeile. War auf dem Geraet schon jemand anderes
+ * angemeldet, wird erst nachgefragt und dann sauber abgemeldet, damit kein
+ * Lernstand bei der falschen Person landet.
+ * @returns {boolean} ob ein Code in der Adresse stand
+ */
+export function loginFromLink() {
+  let code = ''
+  try {
+    const url = new URL(window.location.href)
+    code = (url.searchParams.get('code') || '').trim()
+    if (!code) return false
+    url.searchParams.delete('code')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  } catch {
+    return false
+  }
+  if (state.password && state.password !== code) {
+    const who = state.me?.name ? ` als ${state.me.name}` : ''
+    if (!window.confirm(`Du bist auf diesem Gerät schon${who} angemeldet. Mit dem neuen Zugang anmelden? Noch nicht übertragene Antworten gehen dabei verloren.`)) {
+      refresh()
+      return true
+    }
+    logout()
+  }
+  login(code)
+  return true
+}
+
 export async function login(password) {
   setPassword(password)
   set({ password, authError: '' })
