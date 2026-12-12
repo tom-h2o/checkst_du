@@ -3,8 +3,15 @@ import { api } from '../lib/api.js'
 import { loadGame, refresh } from '../lib/store.js'
 import { Button, Spinner } from '../components/ui.jsx'
 
+/**
+ * Adresse fuer Einladungen: immer die eigene Domain, egal unter welcher
+ * Adresse der Besitzer die App gerade offen hat. VITE_APP_URL (Vercel) kann
+ * sie ueberschreiben; lokal beim Entwickeln gilt die Adresse des Dev-Servers.
+ */
+export const APP_URL = (import.meta.env.VITE_APP_URL || (import.meta.env.PROD ? 'https://checkstdu.040labs.de' : window.location.origin)).replace(/\/+$/, '')
+
 /** Einladungslink: meldet beim Oeffnen direkt an (siehe loginFromLink in lib/store.js). */
-export const inviteLink = (code) => `${window.location.origin}/?code=${encodeURIComponent(code)}`
+export const inviteLink = (code) => `${APP_URL}/?code=${encodeURIComponent(code)}`
 
 const inviteText = (name, code) =>
   `Hallo ${name}, hier ist dein Zugang zu „Checkst du?“ – unserem Meeting-Spiel:\n${inviteLink(code)}\n\n` +

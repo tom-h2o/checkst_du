@@ -91,7 +91,7 @@ Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf.
 **Kollegen einladen:** In der App unter **Einstellungen → Mitspieler** (nur für den Besitzer):
 
 - **Hinzufügen:** Name eingeben – die App erzeugt einen zufälligen, gut lesbaren Code wie `fuchs-melone-427` und trägt beides ins Blatt „Nutzer“ ein.
-- **Einladen:** teilt (oder kopiert) eine Nachricht mit Einladungslink und Code. Der Link (`…/?code=…`) meldet direkt an; der Code steht dabei, weil sich auf dem iPhone die App auf dem Home-Bildschirm die Anmeldung aus Safari nicht immer merkt.
+- **Einladen:** teilt (oder kopiert) eine Nachricht mit Einladungslink und Code. Der Link (`https://checkstdu.040labs.de/?code=…`, änderbar mit der Vercel-Variable `VITE_APP_URL`) meldet direkt an; der Code steht dabei, weil sich auf dem iPhone die App auf dem Home-Bildschirm die Anmeldung aus Safari nicht immer merkt.
 - **Neuer Code:** Der alte Code (und Link) gilt sofort nicht mehr, z. B. wenn jemand seinen Code weitergegeben hat.
 - **Entfernen:** Die Person kann sich nicht mehr anmelden; Lernstand und Punkte bleiben im Sheet.
 
