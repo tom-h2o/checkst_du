@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { refresh, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import { describeFilter, filterActive, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
-import { monthName, rankOf, roundBadges } from '../lib/meeting.js'
+import { monthName, rankOf, roundBadges, teaserState } from '../lib/meeting.js'
 import { formatDay, today } from '../lib/dates.js'
 import { buildVocabQueue } from '../lib/session.js'
 import { summarize } from '../lib/stats.js'
@@ -44,35 +44,29 @@ function Tile({ label, value, unit, icon }) {
   )
 }
 
-function MeetingTeaser({ onStart, onRules }) {
+/**
+ * Die Meeting-Challenge auf der Startseite. Der Knopf heisst immer "Zum Spiel"
+ * und fuehrt in die Uebersicht - gezogen, abgehakt und getippt wird erst dort.
+ * Hinweis, Hervorhebung und Hinweis-Chips zeigen, ob dort etwas ansteht.
+ */
+function MeetingTeaser({ onOpen, onRules, onAdmin }) {
   // Ein gespeicherter Stand aus einer aelteren App-Version kennt noch keine Runden.
   const game = useStore((s) => (s.game?.round ? s.game : null))
-  const round = game?.round
+  const owner = useStore((s) => s.me.owner)
   const mine = game?.mine
-  const hasDraw = Boolean(game?.draw)
   const others = (game?.players.length ?? 1) > 1
-  const toTip = game?.targets.filter((t) => !t.myTip).length ?? 0
   const me = game?.board.find((p) => p.name === game.me)
-  const badges = roundBadges(game)
-  const hint = mine
-    ? round.trial ? 'Dein Wort für die Proberunde:' : 'Dein Wort für diese Runde:'
-    : round?.phase === 'closed'
-      ? 'Die Runde ist aufgelöst. Am Freitagnachmittag beginnt die nächste.'
-      : round?.phase === 'countdown'
-        ? 'Jemand hat sein Wort schon untergebracht – jetzt werden nur noch Tipps abgegeben.'
-        : 'Drei Wörter ziehen, eins aussuchen und im nächsten Meeting unauffällig unterbringen.'
-  // Was gerade ansteht; "Ziehen" und "Auswahl ansehen" springen direkt zur Auswahl,
-  // statt erst in der Übersicht denselben Button noch einmal zu zeigen.
-  const [label, start] = mine?.status === 'open' && round?.canSay
-    ? ['Wort abhaken']
-    : hasDraw
-      ? ['Auswahl ansehen', 'draw']
-      : game?.canDraw
-        ? ['Drei Wörter ziehen', 'draw']
-        : toTip > 0
-          ? ['Tipp abgeben']
-          : ['Zum Spiel']
-  const urgent = hasDraw || toTip > 0 || game?.canDraw || (mine?.status === 'open' && round?.canSay)
+  const tipUntil = game?.round.tipUntil
+  // Im Countdown jede Minute neu zeichnen, damit "Noch X Min." stimmt.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    setNow(Date.now())
+    if (!tipUntil) return
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [tipUntil])
+  const { hint, urgent } = teaserState(game)
+  const badges = roundBadges(game, now, { compact: true })
   return (
     <Section title="Meeting-Challenge" hint={hint}>
       {mine && <p className="-mt-1 mb-4 font-serif text-3xl font-semibold tracking-tight">{mine.word}</p>}
@@ -85,12 +79,19 @@ function MeetingTeaser({ onStart, onRules }) {
           ))}
         </ul>
       )}
-      <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={() => onStart(start)}>
-        <Icon name="chat" size={18} /> {label}
+      <Button variant={urgent ? 'primary' : 'secondary'} className="w-full" onClick={onOpen}>
+        <Icon name="chat" size={18} /> Zum Spiel
       </Button>
-      <button type="button" onClick={onRules} className="mt-3 block text-sm font-medium text-accent">
-        So geht’s – kurz erklärt
-      </button>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+        <button type="button" onClick={onRules} className="text-sm font-medium text-accent">
+          So geht’s – kurz erklärt
+        </button>
+        {owner && (
+          <button type="button" onClick={onAdmin} className="text-sm font-medium text-ink-2">
+            Spiel verwalten
+          </button>
+        )}
+      </div>
       {others && me && (
         <p className="mt-1 text-sm text-ink-3">
           Platz {rankOf(game.board, me)} von {game.board.length} · {me.month} {me.month === 1 ? 'Punkt' : 'Punkte'} im {monthName(game.month)}
@@ -148,7 +149,11 @@ export default function Home({ onStart, onNavigate }) {
 
       {/* Reihenfolge: zuerst das Spiel, dann Stöbern, dann Lernen. */}
       {deck.meetingMode && data.vocab.length > 0 && (
-        <MeetingTeaser onStart={(start) => onStart({ kind: 'meeting', start })} onRules={() => onStart({ kind: 'meeting', view: 'guide' })} />
+        <MeetingTeaser
+          onOpen={() => onStart({ kind: 'meeting' })}
+          onRules={() => onStart({ kind: 'meeting', view: 'guide' })}
+          onAdmin={() => onStart({ kind: 'meeting', view: 'admin' })}
+        />
       )}
 
       {deck.randomMode && data.vocab.length > 0 && (
