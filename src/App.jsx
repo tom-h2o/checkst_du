@@ -38,7 +38,7 @@ export default function App() {
   useTheme()
   const auth = useStore((s) => s.auth)
   const [tab, setTab] = useState('home')
-  const [session, setSession] = useState(null) // { kind: 'vocab' | 'random' | 'meeting', extraNew?: boolean }
+  const [session, setSession] = useState(null) // { kind: 'vocab' | 'random' | 'meeting', extraNew?: boolean, view?: 'guide' | 'admin' }
 
   useEffect(() => {
     // Einladungslink (?code=...) meldet direkt an; sonst wie gewohnt abgleichen.
@@ -59,7 +59,7 @@ export default function App() {
   } else if (auth === 'needed') {
     content = <Login />
   } else if (session?.kind === 'meeting') {
-    content = <Meeting initialView={session.view} start={session.start} onClose={() => setSession(null)} />
+    content = <Meeting initialView={session.view} onClose={() => setSession(null)} />
   } else if (session?.kind === 'random') {
     content = <Random onClose={() => setSession(null)} />
   } else if (session) {

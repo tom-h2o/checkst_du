@@ -400,3 +400,56 @@ describe('Meeting-Challenge', async () => {
     expect(meetingStats(h)).toEqual({ tried: 4, done: 3, streak: 2 })
   })
 })
+
+describe('Meeting-Challenge: Startseite', async () => {
+  const { roundBadges, teaserState } = await import('../src/lib/meeting.js')
+  // Stand wie aus gameView (api/_lib/game.js), nur mit den Feldern, die hier zaehlen
+  const game = (patch = {}, round = {}) => ({
+    round: { phase: 'pick', trial: false, tipUntil: null, canSay: false, ...round },
+    mine: null,
+    draw: null,
+    canDraw: false,
+    targets: [],
+    ...patch,
+  })
+  const target = (id, ticked = false, myTip = null) => ({ id, player: `P${id}`, ticked, myTip })
+
+  it('nennt, was im Spiel ansteht - die erste passende Zeile gewinnt', () => {
+    expect(teaserState(null)).toMatchObject({ urgent: false })
+    expect(teaserState(game({ canDraw: true }))).toEqual({ hint: 'Diese Woche ist noch alles offen: Du kannst drei Wörter ziehen.', urgent: true })
+    expect(teaserState(game({ draw: { options: ['1'] } }))).toEqual({ hint: 'Deine Auswahl wartet – such dir ein Wort aus.', urgent: true })
+    expect(teaserState(game({ targets: [target('a'), target('b')] }))).toEqual({ hint: '2 Tipps fehlen noch.', urgent: true })
+    expect(teaserState(game({ targets: [target('a')] }))).toEqual({ hint: 'Ein Tipp fehlt noch.', urgent: true })
+    expect(teaserState(game({}, { phase: 'countdown' })).urgent).toBe(false)
+    expect(teaserState(game({}, { phase: 'closed' }))).toEqual({ hint: 'Runde aufgelöst – schau dir an, wer was gesagt hat.', urgent: false })
+  })
+
+  it('stellt das eigene Wort vor alles andere', () => {
+    const mine = { word: 'cringe', status: 'open' }
+    expect(teaserState(game({ mine }))).toEqual({ hint: 'Dein Wort für diese Runde:', urgent: false })
+    expect(teaserState(game({ mine }, { trial: true })).hint).toBe('Dein Wort für die Proberunde:')
+    // Fehlt ein Tipp, bleibt der Text beim Wort - aber der Knopf wird hervorgehoben.
+    expect(teaserState(game({ mine, targets: [target('a')] }))).toEqual({ hint: 'Dein Wort für diese Runde:', urgent: true })
+    // Ab Meeting-Beginn: abhaken
+    expect(teaserState(game({ mine }, { canSay: true }))).toEqual({ hint: 'Dein Wort für diese Runde – nach dem Meeting abhaken:', urgent: true })
+    expect(teaserState(game({ mine: { ...mine, status: 'said' } }, { canSay: true })).urgent).toBe(false)
+  })
+
+  it('fasst die Mitspieler auf der Startseite in einem Hinweis zusammen', () => {
+    const tipped = { wordId: '1', word: 'w1' }
+    const texts = (g) => roundBadges(g, 0, { compact: true }).map((b) => b.text)
+    expect(texts(game())).toEqual([])
+    expect(texts(game({ targets: [target('a', false, tipped)] }))).toEqual(['1 mit Wort'])
+    expect(texts(game({ targets: [target('a', true, tipped), target('b', false, tipped), target('c', false, tipped)] }))).toEqual(['3 mit Wort · 1 abgehakt'])
+    expect(texts(game({ targets: [target('a', true, tipped), target('b', true, tipped)] }))).toEqual(['Alle haben abgehakt'])
+    // Proberunde, Countdown und fehlende Tipps bleiben eigene Hinweise.
+    const busy = game({ targets: [target('a')] }, { trial: true, tipUntil: new Date(30 * 60_000).toISOString() })
+    expect(texts(busy)).toEqual(['Proberunde – zählt nicht', 'Noch 30 Min. bis zur Auflösung', 'Ein Tipp fehlt noch', '1 mit Wort'])
+  })
+
+  it('zeigt in der Uebersicht weiter jeden Mitspieler einzeln', () => {
+    const texts = roundBadges(game({ targets: [target('a', true, {}), target('b', false, {})] })).map((b) => b.text)
+    expect(texts).toEqual(['Pa hat abgehakt', 'Pb hat ein Wort'])
+    expect(roundBadges(game({}, { phase: 'closed' }), 0, { compact: true })).toEqual([])
+  })
+})
