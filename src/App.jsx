@@ -38,7 +38,7 @@ export default function App() {
   useTheme()
   const auth = useStore((s) => s.auth)
   const [tab, setTab] = useState('home')
-  const [session, setSession] = useState(null) // { kind: 'vocab' | 'random' | 'meeting', extraNew?: boolean }
+  const [session, setSession] = useState(null) // { kind: 'vocab' | 'problems' | 'random' | 'meeting', extraNew?: boolean }
 
   useEffect(() => {
     // Einladungslink (?code=...) meldet direkt an; sonst wie gewohnt abgleichen.
@@ -84,7 +84,7 @@ export default function App() {
               transition={{ duration: 0.18 }}
             >
               {tab === 'home' && <Home onStart={start} onNavigate={setTab} />}
-              {tab === 'stats' && <Stats />}
+              {tab === 'stats' && <Stats onStart={start} />}
               {tab === 'settings' && <Settings />}
             </motion.div>
           </AnimatePresence>

@@ -6,7 +6,7 @@ import { deckOf } from '../lib/decks.js'
 import { gradeLocal, gradeOffline } from '../lib/grade.js'
 import { QUALITY, schedule } from '../lib/sm2.js'
 import {
-  MODE, answerOf, buildVocabQueue, distractors, makeCloze, modeFor, promptOf, shuffle,
+  MODE, answerOf, buildProblemQueue, buildVocabQueue, distractors, makeCloze, modeFor, promptOf, shuffle,
 } from '../lib/session.js'
 import { getState, recordAnswer, useStore } from '../lib/store.js'
 import { DEFAULT_FILTER, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
@@ -69,6 +69,11 @@ function buildQueue({ kind, extraNew }) {
   const vocab = filterVocab(data.vocab, filter, deck)
   // Falsche Antworten duerfen aus allen Woertern kommen, nur derbe bleiben weg, wenn ausgeblendet.
   const pool = filterVocab(data.vocab, { ...DEFAULT_FILTER, hideCrude: filter.hideCrude }, deck)
+  if (kind === 'problems') {
+    // Wie die Statistik: ganzer Stapel, ohne Filter.
+    const { items } = buildProblemQueue({ vocab: data.vocab, progress, dirs: deck.dirs, sessionSize: settings.sessionSize })
+    return items.map((item) => prepare(item, { ...data, vocab: pool }, deck, settings.flipDecks.includes(deck.id)))
+  }
   const queue = buildVocabQueue({
     vocab,
     progress,

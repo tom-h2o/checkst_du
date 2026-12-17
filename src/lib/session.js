@@ -9,6 +9,15 @@ export const MODE = { mc: 'MC', type: 'Tippen', flip: 'Umdrehen' }
 export const MC_GRADUATION = 2
 /** Ab so vielen Fehlern gilt ein Wort als Problemwort. */
 export const PROBLEM_ERRORS = 3
+/** Nach so vielen richtigen Antworten in Folge ist es keins mehr. */
+export const PROBLEM_CLEARED = 3
+
+/**
+ * Problemkarte: oft falsch und seither nicht sicher gewusst. `reps` zaehlt
+ * die richtigen Antworten in Folge (SM-2 setzt sie bei Fehlern auf 0).
+ */
+export const isProblem = (entry) =>
+  Boolean(entry) && entry.errors >= PROBLEM_ERRORS && (entry.reps ?? 0) < PROBLEM_CLEARED
 
 export const cardKey = (id, dir) => `${id}|${dir}`
 
@@ -141,6 +150,24 @@ export function buildVocabQueue({ vocab, progress, dirs, today, newPerDay, newTo
     newTotal: fresh.length,
     newAllowed: Math.min(newAllowed, fresh.length),
   }
+}
+
+/**
+ * Sitzung "Problemwoerter ueben": alle Problemkarten in beiden Richtungen,
+ * auch noch nicht faellige; die mit den meisten Fehlern zuerst.
+ */
+export function buildProblemQueue({ vocab, progress, dirs, sessionSize, rng }) {
+  const [recognizeDir] = dirs
+  const items = []
+  for (const word of vocab) {
+    for (const dir of dirs) {
+      const entry = progress[cardKey(word.id, dir)]
+      if (!isProblem(entry)) continue
+      items.push({ type: 'vocab', id: word.id, dir, word, group: word.id, recognize: dir === recognizeDir, entry, isNew: false })
+    }
+  }
+  const sorted = shuffle(items, rng).sort((a, b) => b.entry.errors - a.entry.errors)
+  return { items: separateSiblings(sorted.slice(0, sessionSize)), total: items.length }
 }
 
 export const promptOf = (item) => (item.recognize ? item.word.term : item.word.meaning)
