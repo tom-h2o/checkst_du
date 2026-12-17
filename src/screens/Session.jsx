@@ -62,7 +62,7 @@ function prepare(item, { vocab }, deck, flip) {
 const answerLang = (item, deck) => (item.side === 'term' ? deck.termLang : deck.meaningLang)
 
 function buildQueue({ kind, extraNew }) {
-  const { data, progress, days, settings, deck: deckId } = getState()
+  const { data, progress, days, settings, deck: deckId, me } = getState()
   const deck = deckOf(deckId)
   const date = today()
   const filter = deck.filters ? filterOf(settings, deck.id) : DEFAULT_FILTER
@@ -78,6 +78,7 @@ function buildQueue({ kind, extraNew }) {
     newToday: days[date]?.newCards ?? 0,
     sessionSize: settings.sessionSize,
     ignoreNewLimit: Boolean(extraNew),
+    seed: me?.name ?? '',
   })
   return queue.items.map((item) => prepare(item, { ...data, vocab: pool }, deck, settings.flipDecks.includes(deck.id)))
 }

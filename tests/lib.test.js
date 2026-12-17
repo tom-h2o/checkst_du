@@ -122,6 +122,40 @@ describe('Kartenauswahl', () => {
     expect(buildVocabQueue({ ...base, progress, newPerDay: 0, ignoreNewLimit: true }).items.length).toBeGreaterThan(1)
   })
 
+  describe('Reihenfolge neuer Karten', () => {
+    const topics = ['Anrede', 'Bewertung', 'Gefühl', 'Alltag']
+    const many = Array.from({ length: 40 }, (_, i) => word(i + 1, `w${String(i + 1).padStart(2, '0')}`, `m${i + 1}`, '', topics[i % 4]))
+    const order = (opts) =>
+      buildVocabQueue({ ...base, vocab: many, progress: {}, newPerDay: 40, sessionSize: 40, ...opts }).items.map((i) => i.id)
+    const sheetOrder = many.map((w) => w.id)
+
+    it('folgt nicht der Reihenfolge des Sheets', () => {
+      expect(order({ seed: 'Anna' })).not.toEqual(sheetOrder)
+      expect([...order({ seed: 'Anna' })].sort()).toEqual([...sheetOrder].sort())
+    })
+
+    it('bleibt am selben Tag gleich und unterscheidet sich je Person und Tag', () => {
+      expect(order({ seed: 'Anna' })).toEqual(order({ seed: 'Anna' }))
+      expect(order({ seed: 'Anna' })).not.toEqual(order({ seed: 'Olli' }))
+      expect(order({ seed: 'Anna' })).not.toEqual(order({ seed: 'Anna', today: '2026-11-16' }))
+    })
+
+    it('bringt kein Thema zweimal direkt hintereinander', () => {
+      for (const seed of ['Anna', 'Olli', 'Tom']) {
+        const ids = order({ seed })
+        const topic = (id) => many.find((w) => w.id === id).topic
+        for (let i = 1; i < ids.length; i++) expect(topic(ids[i])).not.toBe(topic(ids[i - 1]))
+      }
+    })
+
+    it('zeigt Gegenrichtungen schon erkannter Woerter vor ganz neuen Woertern', () => {
+      const progress = asProgress(entry(30, 'ES-EN', { due: '2026-11-20' }), entry(7, 'ES-EN', { due: '2026-11-20' }))
+      const q = buildVocabQueue({ ...base, vocab: many, progress, newPerDay: 3, sessionSize: 3, seed: 'Anna' })
+      expect(q.items.slice(0, 2).map((i) => cardKey(i.id, i.dir)).sort()).toEqual(['30|EN-ES', '7|EN-ES'])
+      expect(q.items[2]).toMatchObject({ dir: 'ES-EN', isNew: true })
+    })
+  })
+
   it('stellt die beiden Richtungen eines Worts nicht direkt hintereinander', () => {
     const progress = asProgress(entry(1, 'ES-EN'), entry(1, 'EN-ES'), entry(2, 'ES-EN'), entry(2, 'EN-ES'))
     const { items } = buildVocabQueue({ ...base, progress, newPerDay: 0 })
