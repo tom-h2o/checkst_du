@@ -22,7 +22,7 @@ describe('Sheet-Aufbau', () => {
   it('legt in einem leeren Sheet die Blaetter an und fuellt die Startliste', async () => {
     const store = createMockStore({ tabs: [{ id: 0, title: 'Tabelle1', rows: [] }] })
     const changed = await ensureSchema(store)
-    const titles = ['Jugendwoerter', 'Lernstand', 'Verlauf', 'Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps', 'Feedback']
+    const titles = ['Jugendwoerter', 'Lernstand', 'Verlauf', 'Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps', 'Feedback', 'Vorschlaege']
     expect(changed).toEqual(titles)
     // Das leere Standardblatt eines neuen Sheets raeumt die App weg.
     expect((await store.tabs()).map((t) => t.title)).toEqual(titles)
@@ -67,7 +67,7 @@ describe('Sheet-Aufbau', () => {
       ],
     })
     const changed = await ensureSchema(store)
-    expect(changed).toEqual(['Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps', 'Feedback', 'Jugendwoerter: Spalte Aehnlich, 9 neue Wörter'])
+    expect(changed).toEqual(['Einstellungen', 'Nutzer', 'Runden', 'Challenges', 'Tipps', 'Feedback', 'Vorschlaege', 'Jugendwoerter: Spalte Aehnlich, 9 neue Wörter'])
     const sheet = rows(store, 'Jugendwoerter')
     expect(sheet[0]).toEqual(TABS.woerter.header)
     expect(sheet[1]).toEqual([1, 'cringe', 'meine eigene Bedeutung', 'E', 'B', 'S', 'Bewertung', 2021, '', 'Ohio'])
@@ -249,7 +249,7 @@ describe('Mehrere Nutzer', () => {
     })
     await ensureSchema(store)
 
-    expect((await store.tabs()).map((t) => t.title)).toEqual(['Jugendwoerter', 'Nutzer', 'Lernstand', 'Verlauf', 'Challenges', 'Tipps', 'Einstellungen', 'Runden', 'Feedback'])
+    expect((await store.tabs()).map((t) => t.title)).toEqual(['Jugendwoerter', 'Nutzer', 'Lernstand', 'Verlauf', 'Challenges', 'Tipps', 'Einstellungen', 'Runden', 'Feedback', 'Vorschlaege'])
     expect(rows(store, 'Lernstand')[0]).toEqual(TABS.lernstand.header)
     expect(rows(store, 'Lernstand').slice(1).map((r) => [r[0], r[12], r[13]])).toEqual([[1, 'cringe', 'Tom'], [1, 'cringe', 'Anna'], [2, 'lost', 'Anna']])
     expect(rows(store, 'Verlauf').slice(1)).toEqual([['2026-11-15', 2, 2, 2, 'Tom'], ['2026-11-16', 5, 4, 2, 'Anna']])

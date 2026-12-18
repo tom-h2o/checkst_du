@@ -3,6 +3,7 @@
 //   action "sentence"  erzeugt einen neuen Beispielsatz
 //   action "mnemonic"  liefert eine Eselsbruecke fuer ein Problemwort
 //   action "meeting"   Satz, um ein Jugendwort im Meeting unterzubringen
+//   action "word"      fuellt die Felder eines vorgeschlagenen Worts vor
 // Der API-Key bleibt auf dem Server (ANTHROPIC_API_KEY).
 import Anthropic from '@anthropic-ai/sdk'
 import { HttpError, body, endpoint, text } from './_lib/http.js'
@@ -30,6 +31,21 @@ const TIP_SCHEMA = {
   type: 'object',
   properties: { tip: { type: 'string' } },
   required: ['tip'],
+  additionalProperties: false,
+}
+
+const WORD_SCHEMA = {
+  type: 'object',
+  properties: {
+    known: { type: 'boolean' },
+    meaning: { type: 'string' },
+    note: { type: 'string' },
+    ex: { type: 'string' },
+    exGloss: { type: 'string' },
+    topic: { type: 'string' },
+    flag: { type: 'string' },
+  },
+  required: ['known', 'meaning', 'note', 'ex', 'exGloss', 'topic', 'flag'],
   additionalProperties: false,
 }
 
@@ -122,6 +138,40 @@ in a few words when in the meeting it fits best.`,
       explanation: text(b.note, 600),
       earlier_suggestions: (Array.isArray(b.previous) ? b.previous : []).slice(-5).map((p) => text(p)),
     }),
+  },
+
+  word: {
+    system: `You help fill in a new entry for a dictionary of German youth slang in a flashcard \
+app. ${SLANG_LEARNER}
+
+You get a word someone proposed, maybe with a meaning, an example or a topic they already wrote, \
+and the list of topics the app uses. Fill in the entry:
+
+- "known": true only if you are confident you know this word as German youth slang. Brand-new \
+slang may be unknown to you. Never invent a meaning: if you are not confident, set "known" to \
+false and leave "meaning", "note", "ex" and "exGloss" empty.
+- If the person already wrote a meaning, keep its sense. Only improve the wording if needed, \
+and if you think it is wrong, keep it anyway and say so in "note".
+- "meaning": a short meaning, a few words, like a dictionary entry.
+- "note": one or two sentences: where it comes from and how it is used.
+- "ex": one natural example sentence of about 12 words at most, as teenagers would say it.
+- "exGloss": the same sentence in plain standard German.
+- "topic": exactly one of the given topics, or "" if none fits.
+- "flag": "derb", "abwertend", "sexuell", "veraltet" or "" - only when it clearly applies.
+
+Match the register of the word, but do not add other insults or explicit content.`,
+    schema: WORD_SCHEMA,
+    input: (b) => ({
+      word: text(b.term, 80),
+      meaning_given: text(b.meaning),
+      example_given: text(b.ex),
+      topic_given: text(b.topic, 60),
+      topics: (Array.isArray(b.topics) ? b.topics : []).slice(0, 30).map((t) => text(t, 60)),
+    }),
+    output: (r, b) => {
+      const topics = Array.isArray(b.topics) ? b.topics.map(String) : []
+      return { ...r, topic: topics.includes(r.topic) ? r.topic : '' }
+    },
   },
 }
 

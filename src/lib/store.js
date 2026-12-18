@@ -62,7 +62,7 @@ const EMPTY_DIRTY = { cards: [], days: [] }
 
 // Je Stapel getrennt gespeichert; alles andere gilt fuer die ganze App.
 const DECK_KEYS = ['data', 'progress', 'days', 'dirty', 'tips', 'game']
-const GLOBAL_KEYS = ['password', 'settings', 'deck', 'me', 'players', 'feedback', 'feedbackSeen']
+const GLOBAL_KEYS = ['password', 'settings', 'deck', 'me', 'players', 'feedback', 'feedbackSeen', 'proposals', 'proposalsSeen']
 
 /** Solange der Server nichts anderes sagt: ein Nutzer, dem die App gehoert. */
 const OWNER = { name: '', owner: true }
@@ -110,6 +110,8 @@ let state = {
   players: load('players', []), // Namen aller Nutzer (Meeting-Spiel) // ob der Server ein Sheet dafuer hat
   feedback: load('feedback', null), // Meldungen aller Nutzer (siehe api/feedback.js)
   feedbackSeen: load('feedbackSeen', {}), // je Name: wann der Feedback-Abschnitt zuletzt offen war
+  proposals: load('proposals', null), // Wortvorschlaege (siehe api/proposals.js)
+  proposalsSeen: load('proposalsSeen', {}), // je Name: wann die Vorschlaege zuletzt auf dem Bildschirm waren
   ...loadDeck(initialDeck),
 }
 setPassword(state.password)
@@ -174,6 +176,7 @@ export async function refresh() {
     flushAll()
     loadGame()
     loadFeedback()
+    loadProposals()
     return true
   } catch (err) {
     handleError(err, deck)
@@ -243,7 +246,7 @@ export function logout() {
       }
     }
   }
-  set({ password: '', auth: 'needed', me: OWNER, players: [], feedback: null, feedbackSeen: {}, ...loadDeck(state.deck) })
+  set({ password: '', auth: 'needed', me: OWNER, players: [], feedback: null, feedbackSeen: {}, proposals: null, proposalsSeen: {}, ...loadDeck(state.deck) })
 }
 
 /** Wechselt den aktiven Stapel und laedt dessen gespeicherte Daten. */
@@ -412,6 +415,58 @@ export function feedbackNews(s = state) {
   return {
     reports: s.me.owner ? items.filter((f) => !f.mine && after(f.at)).length : 0,
     answers: s.me.owner ? 0 : items.filter((f) => f.mine && f.changedAt && after(f.changedAt)).length,
+  }
+}
+
+/** Laedt die Wortvorschlaege; ohne Netz bleibt der zuletzt bekannte Stand. */
+export async function loadProposals() {
+  try {
+    const { items } = await api('proposals')
+    set({ proposals: items })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Vorschlagen, zurueckziehen, annehmen, ablehnen. Kommt ein neues Wort ins
+ * Woerterbuch, wird die Wortliste neu geladen.
+ */
+export async function proposalAction(body) {
+  try {
+    const { items, wordId } = await api('proposals', { method: 'POST', body })
+    set({ proposals: items })
+    if (wordId) await refresh()
+    return { items, wordId }
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 409)) loadProposals()
+    throw err
+  }
+}
+
+const proposalTimes = (p) => [Date.parse(p.at) || 0, Date.parse(p.decidedAt) || 0]
+
+/** Die Vorschlaege standen frisch geladen auf dem Bildschirm (wie markFeedbackSeen). */
+export function markProposalsSeen(items = state.proposals ?? []) {
+  const name = state.me.name || ''
+  const latest = Math.max(0, ...items.flatMap(proposalTimes))
+  const before = Date.parse(state.proposalsSeen?.[name] ?? '') || 0
+  if (latest <= before) return
+  set({ proposalsSeen: { ...state.proposalsSeen, [name]: new Date(latest).toISOString() } })
+}
+
+/**
+ * Neues seit dem letzten Blick: fuer den Besitzer neue Vorschlaege, fuer alle
+ * anderen Entscheidungen ueber ihre eigenen Vorschlaege.
+ */
+export function proposalNews(s = state) {
+  const items = s.proposals ?? []
+  const seenAt = Date.parse(s.proposalsSeen?.[s.me.name || ''] ?? '') || 0
+  const after = (time) => (Date.parse(time) || 0) > seenAt
+  return {
+    open: s.me.owner ? items.filter((p) => p.status === 'offen' && !p.mine && after(p.at)).length : 0,
+    decided: s.me.owner ? 0 : items.filter((p) => p.mine && p.status !== 'offen' && after(p.decidedAt)).length,
   }
 }
 

@@ -4,6 +4,16 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-18-vorschlaege',
+    date: '2026-12-18',
+    title: 'Wörter vorschlagen',
+    items: [
+      'Ein Wort fehlt? Im Tab „Wörter“ kannst du es vorschlagen – findet die Suche nichts, geht es mit einem Tipp.',
+      'Nur Wort und Bedeutung sind Pflicht. „Mit Claude ausfüllen“ ergänzt Beispielsatz, Erklärung und Thema; kennt Claude ein Wort nicht, sagt Claude das.',
+      'Alle sehen die offenen Vorschläge. Wird deiner angenommen, kommt er als neue Karte für alle – ob angenommen oder nicht, siehst du auf der Startseite.',
+    ],
+  },
+  {
     id: '2026-12-18-woerter',
     date: '2026-12-18',
     title: 'Wörterbuch',

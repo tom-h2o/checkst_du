@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { feedbackNews, refresh, useStore } from '../lib/store.js'
+import { feedbackNews, proposalNews, refresh, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import { describeFilter, filterActive, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
 import { monthName, rankOf, roundBadges, teaserState } from '../lib/meeting.js'
@@ -127,6 +127,30 @@ function FeedbackHint({ onOpen }) {
   )
 }
 
+function ProposalHint({ onOpen }) {
+  const proposals = useStore((s) => s.proposals)
+  const proposalsSeen = useStore((s) => s.proposalsSeen)
+  const me = useStore((s) => s.me)
+  const { open, decided } = useMemo(() => proposalNews({ proposals, proposalsSeen, me }), [proposals, proposalsSeen, me])
+  if (!open && !decided) return null
+  const text = open
+    ? open === 1 ? '1 neuer Wortvorschlag' : `${open} neue Wortvorschläge`
+    : decided === 1 ? 'Über deinen Wortvorschlag ist entschieden' : `Über ${decided} deiner Wortvorschläge ist entschieden`
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-left text-sm"
+    >
+      <span className="flex items-center gap-2 font-medium">
+        <Icon name="book" size={18} className="text-accent" />
+        {text}
+      </span>
+      <span className="shrink-0 font-medium text-accent">Ansehen</span>
+    </button>
+  )
+}
+
 export default function Home({ onStart, onNavigate }) {
   const { data, progress, days, settings, deck: deckId } = useStore()
   const deck = deckOf(deckId)
@@ -174,6 +198,7 @@ export default function Home({ onStart, onNavigate }) {
       </header>
 
       <FeedbackHint onOpen={() => onNavigate('settings', 'feedback')} />
+      <ProposalHint onOpen={() => onNavigate('words', 'proposals')} />
       <InstallBanner />
 
       {/* Reihenfolge: zuerst Lernen (die taegliche Aufgabe), dann das

@@ -89,7 +89,7 @@ function Detail({ word, deck, vocab, progress, onOpen, onClose }) {
 }
 
 /**
- * @param {{ footer?: (ctx: { query: string, results: unknown[] }) => import('react').ReactNode }} props
+ * @param {{ footer?: (ctx: { query: string, results: unknown[], openWord: (word: unknown) => void }) => import('react').ReactNode }} props
  *   Platz unter der Liste, z. B. fuer "Wort vorschlagen".
  */
 export default function Words({ footer }) {
@@ -175,7 +175,7 @@ export default function Words({ footer }) {
         <p className="px-1 text-ink-2">{query ? `Nichts gefunden für „${query.trim()}“.` : 'Kein Wort passt zu diesen Filtern.'}</p>
       )}
 
-      {footer?.({ query, results })}
+      {footer?.({ query, results, openWord: setOpen })}
 
       <AnimatePresence>
         {open && (

@@ -25,6 +25,8 @@ Dazu kommt ein **Zufallsmodus** („Zufälliges Wort zeigen“ auf der Startseit
 
 Der Tab **Wörter** ist ein Wörterbuch zum Nachschlagen: alle Wörter alphabetisch, mit Suche in Wort, Bedeutung und Erklärung (ohne Groß-/Kleinschreibung und Akzente), Filtern nach Thema und eigenem Stand (neu, lernend, gefestigt). Antippen zeigt die ganze Karte samt ähnlichen Wörtern und dem Lernstand je Richtung. Hier stehen immer alle Wörter, auch die im Lernfilter ausgeblendeten; derbe, abwertende und sexuelle sind markiert (`src/screens/Words.jsx`, `src/lib/dictionary.js`).
 
+Fehlt ein Wort, schlägt man es dort vor (**Wort vorschlagen**; findet die Suche nichts, bietet die App das gesuchte Wort direkt an). Pflicht sind nur Wort und Bedeutung, dazu optional Beispielsatz, Thema, Erklärung, Standarddeutsch und Hinweis. **Mit Claude ausfüllen** füllt leere Felder; kennt Claude das Wort nicht sicher, bleibt die Bedeutung leer, statt dass Claude etwas erfindet. Solche Vorschläge sind als „mit Claude ergänzt“ markiert. Steht das Wort schon im Wörterbuch oder ist es schon vorgeschlagen, warnt das Formular (sperrt aber nicht). Alle sehen die offenen Vorschläge; wer vorgeschlagen hat, kann zurückziehen. Der Besitzer bekommt einen Hinweis auf der Startseite und eine Push-Nachricht, prüft und bearbeitet alle Felder und nimmt an oder lehnt mit Begründung ab. Angenommene Wörter landen mit der nächsten freien ID im Blatt „Jugendwoerter“ und kommen als neue Karte für alle; ins Meeting-Spiel nur, wenn sie zum Wortpool passen. Wer vorgeschlagen hat, sieht die Entscheidung samt Begründung und bekommt einen Hinweis auf der Startseite. Der Besitzer fügt eigene Wörter mit demselben Formular direkt hinzu. Die Zeilen bleiben im Blatt „Vorschlaege“ stehen, auch zurückgezogene (`src/components/Proposals.jsx`, `api/_lib/proposals.js`).
+
 Wer die App auf dem Handy im Browser öffnet, sieht auf der Startseite **einmal** den Hinweis, sie auf den Homescreen zu legen; „×“ blendet ihn auf diesem Gerät dauerhaft aus. Die Anleitung steht danach weiter unter **Einstellungen → App auf den Homescreen**, solange die App nicht installiert ist. Auf dem iPhone ist es eine Anleitung über „Teilen“, auf Android startet „App installieren“ den Dialog des Systems (Chrome); ohne diesen Dialog zeigt die App den Weg über das Menü (`src/lib/install.js`).
 
 Unter **Einstellungen → Feedback** melden alle Nutzer Verbesserungsvorschläge und Fehler (höchstens 2000 Zeichen). Alle sehen alle Meldungen und können „Ich auch“ antippen; Gerät und Browser sieht nur der Besitzer. Der Besitzer hakt Meldungen ab, antwortet darauf und bekommt bei neuen Meldungen eine Push-Nachricht, wenn die Erinnerung eingeschaltet ist. Löschen darf die meldende Person und der Besitzer; im Blatt „Feedback“ steht die Zeile dann mit Status `gelöscht`. Auf der Startseite weist ein Hinweis auf Neues hin: beim Besitzer auf neue Meldungen, bei allen anderen auf Antworten oder Statusänderungen an ihren eigenen Meldungen. Was schon gesehen wurde, merkt sich jedes Gerät selbst.
@@ -148,6 +150,7 @@ Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Rund
 | **Challenges** | ID, Runde, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen, Festgelegt, Neu_gezogen_um | App |
 | **Tipps** | Challenge_ID, Runde, Nutzer, Wort_ID, Wort, Zeit | App |
 | **Feedback** | ID, Zeit, Nutzer, Art, Text, Geraet, App_Stand, Status, Antwort, Antwort_Zeit, Ich_auch, Geaendert | App |
+| **Vorschlaege** | ID, Zeit, Nutzer, Wort, Bedeutung, Erklaerung, Beispielsatz, Beispielsatz_Standarddeutsch, Thema, Hinweis, Mit_Claude, Status, Begruendung, Entschieden, Wort_ID | App |
 | **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool, Meeting-Termin) |
 
 - `Bedeutung` ist die kurze Fassung für Multiple Choice und sollte je Wort eindeutig sein; `Erklaerung` steht auf der Rückseite der Karte.
@@ -193,7 +196,9 @@ npm test
 api/                 Vercel-Functions
   data.js            GET   Wörter, Lernstand und Verlauf des Nutzers, Mitspieler
   progress.js        POST  Lernstand und Tageswerte speichern
-  claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting
+  claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting,
+                           Wortvorschlag ausfüllen
+  proposals.js       GET/POST Wortvorschläge (vorschlagen, zurückziehen, annehmen, ablehnen)
   feedback.js        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
   game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
   push.js, cron.js         Erinnerungen
