@@ -54,6 +54,7 @@ export default function ColumnChart({ data, unit, title, empty, initial = data.l
         ))}
       </div>
 
+      {empty && data.every((d) => !d.value) && <p className="sr-only">{empty}</p>}
       <table className="sr-only">
         <caption>{title}</caption>
         <tbody>

@@ -9,7 +9,7 @@ export const NEWS = [
     title: 'Aufgeräumter Start, Milchglas',
     items: [
       'Auf der Startseite steht Lernen jetzt ganz oben, das Meeting-Spiel und das Zufallswort darunter.',
-      'Die Leiste unten schwebt jetzt als Milchglas über dem Inhalt. Mit „Transparenz reduzieren“ in den iPhone-Einstellungen bleibt sie deckend.',
+      'Die Leiste unten schwebt jetzt als Milchglas über dem Inhalt.',
       'Leere Diagramme in der Statistik sagen jetzt, was dort erscheinen wird.',
       'Der Vorlese-Knopf ist größer und leichter zu treffen.',
     ],
