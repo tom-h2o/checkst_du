@@ -104,6 +104,11 @@
     overscroll-behavior-y: none;
   }
 
+  /* Kein Zoomen per Doppeltippen, nirgends (Wischen und Scrollen gehen weiter). */
+  html {
+    touch-action: manipulation;
+  }
+
   button {
     cursor: pointer;
     touch-action: manipulation;
