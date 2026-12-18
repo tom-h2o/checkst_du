@@ -1,5 +1,7 @@
 import { NewsList } from '../components/WhatsNew.jsx'
 import Feedback from '../components/Feedback.jsx'
+import { INSTALL_WHY, InstallSteps } from '../components/InstallHint.jsx'
+import { canInstall } from '../lib/install.js'
 import { useEffect, useRef, useState } from 'react'
 import { clearLocalCache, logout, refresh, updateSettings, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
@@ -305,6 +307,12 @@ export default function Settings({ focus }) {
           options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Hell' }, { value: 'dark', label: 'Dunkel' }]}
         />
       </Section>
+
+      {canInstall() && (
+        <Section title="App auf den Homescreen" hint={INSTALL_WHY}>
+          <InstallSteps />
+        </Section>
+      )}
 
       <div ref={feedbackRef} className="scroll-mt-4">
         <Section
