@@ -1,0 +1,58 @@
+// "Was ist neu": kurze Hinweise auf Aenderungen, die man in der App bemerkt.
+// Neue Eintraege kommen oben dazu - hoechstens ein paar im Monat, in
+// einfacher Sprache, ohne kleine Fehlerbehebungen. Die `id` muss eindeutig
+// sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
+export const NEWS = [
+  {
+    id: '2026-12-18',
+    date: '2026-12-18',
+    title: 'Mischen, Problemwörter, fairer Festlegen',
+    items: [
+      'Neue Wörter kommen jetzt gemischt und über die Themen verteilt – nicht mehr der Reihe nach.',
+      'In der Statistik kannst du deine Problemwörter gezielt üben.',
+      'Meeting-Spiel: Ein Tipp auf ein Wort legt es fest (mit einer Rückfrage) – kein „ausgewählt, aber nicht festgelegt“ mehr.',
+      'Wer schon gezogen hat, kann sich noch festlegen, auch wenn jemand anderes sein Wort schon untergebracht hat. Nur neu ziehen geht dann nicht mehr.',
+    ],
+  },
+]
+
+const KEY = 'checkstdu.newsSeen'
+
+function read() {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Wer die App schon benutzt hat (beim Start angemeldet), bekommt Neues einmal
+ * gezeigt; wer sie zum ersten Mal oeffnet, nicht - fuer ihn ist nichts neu.
+ */
+const knownUser = (() => {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem('checkstdu.password') || '""'))
+  } catch {
+    return false
+  }
+})()
+
+/** Eintraege, die noch nicht gesehen wurden (neueste zuerst). */
+export function unseenNews() {
+  const seen = read()
+  if (seen == null) {
+    if (!knownUser) markNewsSeen()
+    return knownUser ? NEWS : []
+  }
+  const i = NEWS.findIndex((n) => n.id === seen)
+  return i === -1 ? NEWS : NEWS.slice(0, i)
+}
+
+export function markNewsSeen() {
+  try {
+    if (NEWS[0]) localStorage.setItem(KEY, NEWS[0].id)
+  } catch {
+    // Speicher gesperrt - dann erscheint der Hinweis eben noch einmal.
+  }
+}

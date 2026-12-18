@@ -12,12 +12,13 @@
 //         action "close_round"                 laufende Wochenrunde sofort schliessen
 //         action "restart_round"               Wochenrunde neu starten (alles dieser Runde verwerfen)
 //         action "trial_start" / "trial_end"   Proberunde starten bzw. beenden
-// Die Antwort ist immer der neue Stand.
+//         action "protocol"                    Zeitprotokoll aller Runden (ohne Woerter)
+// Die Antwort ist der neue Stand, bei "protocol" { protocol }.
 import { HttpError, body, endpoint, ownerOnly } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
 import {
-  addTip, chooseWord, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
+  addTip, chooseWord, roundProtocol, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
 } from './_lib/game.js'
 
 /** Fehlen die Blaetter des Spiels noch (aelteres Sheet), anlegen und einmal wiederholen. */
@@ -41,6 +42,10 @@ export default endpoint({
     const me = req.user.name
     const b = body(req)
     return withSchema(store, async () => {
+      if (b.action === 'protocol') {
+        ownerOnly(req)
+        return { protocol: roundProtocol(evaluate(await loadGame(store))) }
+      }
       switch (b.action) {
         case 'draw':
           await drawWords(store, me)

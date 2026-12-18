@@ -254,7 +254,7 @@ describe('Mehrere Nutzer', () => {
     expect(rows(store, 'Lernstand').slice(1).map((r) => [r[0], r[12], r[13]])).toEqual([[1, 'cringe', 'Tom'], [1, 'cringe', 'Anna'], [2, 'lost', 'Anna']])
     expect(rows(store, 'Verlauf').slice(1)).toEqual([['2026-11-15', 2, 2, 2, 'Tom'], ['2026-11-16', 5, 4, 2, 'Anna']])
     // Der alte Spielstand passt nicht zu den Wochenrunden: Die Rangliste beginnt neu.
-    const [challenges, tipps] = await store.read([{ tab: 'Challenges', range: 'A1:J' }, { tab: 'Tipps', range: 'A1:F' }])
+    const [challenges, tipps] = await store.read([{ tab: 'Challenges', range: 'A1:L' }, { tab: 'Tipps', range: 'A1:F' }])
     expect(challenges).toEqual([TABS.challenges.header])
     expect(tipps).toEqual([TABS.tipps.header])
     expect(await ensureSchema(store)).toEqual([])

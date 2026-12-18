@@ -50,7 +50,7 @@ export default function MeetingRules({ game, vocab = [] }) {
       <Step n={1} title="Wort ziehen">
         <p>Tippe auf „Drei Wörter ziehen“ und such dir eins der drei aus.</p>
         <p>Gefällt dir keins? Du darfst <strong>einmal neu ziehen</strong>. Die ersten drei sind dann weg.</p>
-        <p>Lass dir Zeit: Deine drei Wörter bleiben für dich reserviert, auch wenn du die App zwischendurch schließt – bis die erste Person im Meeting „Untergebracht“ meldet.</p>
+        <p>Lass dir Zeit: Deine drei Wörter bleiben für dich reserviert, auch wenn du die App zwischendurch schließt. Festlegen kannst du dich, bis die Runde aufgelöst wird.</p>
         <p><strong>Ein Wort pro Runde.</strong> Einmal festgelegt, lässt es sich nicht mehr tauschen.</p>
         <p>Niemand sonst bekommt dein Wort. Die anderen sehen nur, dass du eins hast – nicht, welches.</p>
       </Step>
@@ -64,7 +64,7 @@ export default function MeetingRules({ game, vocab = [] }) {
         <p>Nach dem Meeting sagst du ehrlich, wie es lief: <strong>„Untergebracht“</strong> oder <strong>„Nicht geschafft“</strong>.</p>
         <p>„Untergebracht“ geht erst ab Meeting-Beginn. Abhaken lässt sich nicht zurücknehmen.</p>
         <p>
-          <strong>Wichtig:</strong> Sobald die erste Person „Untergebracht“ meldet, kann niemand mehr ein Wort ziehen. Wer bis dahin keins hat, spielt in dieser Runde nicht mit – darf aber tippen.
+          <strong>Wichtig:</strong> Sobald die erste Person „Untergebracht“ meldet, kann niemand mehr ziehen oder neu ziehen. Wer schon gezogen hat, darf sich noch auf eins seiner drei Wörter festlegen. Wer noch gar nicht gezogen hat, spielt in dieser Runde nicht mit – darf aber tippen.
         </p>
       </Step>
 
@@ -78,7 +78,7 @@ export default function MeetingRules({ game, vocab = [] }) {
         <p>Die Runde schließt, sobald eins davon eintritt:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>{rules.tipMinutes} Minuten nach dem ersten „Untergebracht“,</li>
-          <li>alle mit Wort haben abgehakt und bei allen anderen einen Tipp abgegeben (die App warnt vor dem letzten Tipp),</li>
+          <li>alle mit Wort haben abgehakt und bei allen anderen einen Tipp abgegeben, und niemand hat noch eine offene Auswahl (die App warnt vor dem letzten Tipp),</li>
           <li>spätestens {weekEnd}.</li>
         </ul>
         <p>Wer bis dahin nicht abgehakt hat, hat „nicht geschafft“.</p>

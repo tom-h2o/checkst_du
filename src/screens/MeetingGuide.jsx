@@ -380,7 +380,7 @@ function stepsFor(game) {
       title: 'Dann läuft die Uhr',
       art: <CountdownArt minutes={rules.tipMinutes} />,
       text: [
-        `Sobald die erste Person „Untergebracht“ meldet, kann niemand mehr ein Wort ziehen, und ${rules.tipMinutes} Minuten Countdown starten.`,
+        `Sobald die erste Person „Untergebracht“ meldet, kann niemand mehr ziehen, und ${rules.tipMinutes} Minuten Countdown starten. Wer schon gezogen hat, kann sich noch festlegen.`,
         'Haben vorher alle abgehakt und bei allen getippt, geht es sofort weiter.',
       ],
     },

@@ -10,6 +10,8 @@ import Session from './screens/Session.jsx'
 import Random from './screens/Random.jsx'
 import Meeting from './screens/Meeting.jsx'
 import Stats from './screens/Stats.jsx'
+import WhatsNew from './components/WhatsNew.jsx'
+import { markNewsSeen, unseenNews } from './lib/news.js'
 import Settings from './screens/Settings.jsx'
 
 const TABS = [
@@ -38,6 +40,12 @@ export default function App() {
   useTheme()
   const auth = useStore((s) => s.auth)
   const [tab, setTab] = useState('home')
+  // Neuigkeiten seit dem letzten Update - einmal zeigen, wenn die App bereit ist.
+  const [news, setNews] = useState(() => unseenNews())
+  const closeNews = () => {
+    markNewsSeen()
+    setNews([])
+  }
   const [session, setSession] = useState(null) // { kind: 'vocab' | 'problems' | 'random' | 'meeting', extraNew?: boolean, view?: 'guide' | 'admin' }
 
   useEffect(() => {
@@ -107,5 +115,11 @@ export default function App() {
     )
   }
 
-  return <MotionConfig reducedMotion="user">{content}</MotionConfig>
+  return (
+    <MotionConfig reducedMotion="user">
+      {content}
+      {/* Erst wenn angemeldet und keine Sitzung laeuft - nicht mitten ins Lernen oder Spiel. */}
+      <WhatsNew entries={auth === 'ok' && !session ? news : []} onClose={closeNews} />
+    </MotionConfig>
+  )
 }

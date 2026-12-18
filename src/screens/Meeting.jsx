@@ -9,6 +9,7 @@ import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
+import RoundLog from '../components/RoundLog.jsx'
 import MeetingAdmin from '../components/MeetingAdmin.jsx'
 import MeetingRules from './MeetingRules.jsx'
 import MeetingGuide, { guideSeen } from './MeetingGuide.jsx'
@@ -176,6 +177,7 @@ export default function Meeting({ onClose, initialView }) {
   let title = 'Meeting-Challenge'
   let body
   let footer = null
+  let overlay = null
   let onBack = null
 
   if (view === 'rules') {
@@ -243,9 +245,15 @@ export default function Meeting({ onClose, initialView }) {
         <p className="mt-1 text-ink-2">
           Such dir eins aus und bring es im nächsten Meeting unauffällig unter. Festgelegt ist festgelegt – das Wort lässt sich danach nicht mehr wechseln.
         </p>
-        <p className="mt-2 text-sm text-ink-3">
-          Kein Grund zur Eile: Die drei Wörter bleiben für dich reserviert – auch wenn du jetzt zurückgehst oder die App schließt. Wählen kannst du bis zum ersten „Untergebracht“ im Meeting.
-        </p>
+        {draw.locked && game.round.firstSaid ? (
+          <p role="status" className="mt-3 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
+            {game.round.firstSaid.name} hat schon ein Wort untergebracht. Neu ziehen geht deshalb nicht mehr. Leg dich auf eins dieser drei Wörter fest – das geht noch {minutesLeft(game.round.chooseUntil, now)} Minuten, bis zur Auflösung.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-ink-3">
+            Kein Grund zur Eile: Die drei Wörter bleiben für dich reserviert – auch wenn du jetzt zurückgehst oder die App schließt. Festlegen kannst du, bis die Runde aufgelöst wird; neu ziehen nur bis zum ersten „Untergebracht“.
+          </p>
+        )}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.ul
             key={draw.options.join(',')}
@@ -266,7 +274,7 @@ export default function Meeting({ onClose, initialView }) {
                 >
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="font-serif text-2xl font-semibold tracking-tight" lang="de">{word.term}</span>
-                    <span className="shrink-0 text-sm font-medium text-accent">{picked?.id === word.id ? 'Ausgewählt' : 'Nehmen'}</span>
+                    <span className="shrink-0 text-sm font-medium text-accent">Nehmen</span>
                   </span>
                   <span className="mt-1 block text-ink-2">{word.meaning}</span>
                   <WordTags word={word} deck={deck} />
@@ -281,27 +289,27 @@ export default function Meeting({ onClose, initialView }) {
         )}
       </div>
     )
-    footer = picked ? (
-      <div className="rounded-2xl bg-accent-soft p-4">
-        <p>
-          <span className="font-serif text-lg font-semibold" lang="de">„{picked.term}“</span> festlegen? Danach lässt sich das Wort nicht mehr ändern.
-        </p>
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setPicked(null)}>Doch nicht</Button>
-          <Button className="flex-1" disabled={busy} onClick={() => choose(picked)}>
-            {busy ? <Spinner /> : 'Festlegen'}
-          </Button>
-        </div>
-      </div>
-    ) : (
+    // Ein Tipp auf ein Wort fragt sofort nach - es gibt kein "ausgewaehlt, aber noch nicht festgelegt".
+    overlay = picked && (
+      <ConfirmSheet
+        title={<>„<span lang="de">{picked.term}</span>“ festlegen?</>}
+        text="Danach lässt sich das Wort nicht mehr ändern."
+        confirm="Festlegen"
+        busy={busy}
+        onCancel={() => setPicked(null)}
+        onConfirm={() => choose(picked)}
+      />
+    )
+    footer = (
       <div className="space-y-1">
-        <Button variant="secondary" className="w-full" disabled={busy || draw.redrawsLeft === 0} onClick={redraw}>
-          <Icon name="shuffle" size={18} /> {draw.redrawsLeft > 0 ? 'Neu ziehen' : 'Neu ziehen schon genutzt'}
+        <Button variant="secondary" className="w-full" disabled={busy || draw.redrawsLeft === 0 || draw.locked} onClick={redraw}>
+          <Icon name="shuffle" size={18} />{' '}
+          {draw.locked ? 'Neu ziehen gesperrt – das erste Wort ist schon untergebracht' : draw.redrawsLeft > 0 ? 'Neu ziehen' : 'Neu ziehen schon genutzt'}
         </Button>
         <p className="text-center text-sm text-ink-3">
-          {draw.redrawsLeft > 0
+          {draw.redrawsLeft > 0 && !draw.locked
             ? `Nur ${draw.redrawsLeft === 1 ? 'einmal' : `${draw.redrawsLeft}-mal`} möglich – die drei Wörter hier sind dann weg.`
-            : 'Such dir eins der drei Wörter aus.'}
+            : 'Tipp auf ein Wort, um es festzulegen.'}
         </p>
       </div>
     )
@@ -381,7 +389,40 @@ export default function Meeting({ onClose, initialView }) {
         </div>
         {footer && <footer className="pb-safe px-5 pt-2">{footer}</footer>}
       </div>
+      <AnimatePresence>{overlay}</AnimatePresence>
     </div>
+  )
+}
+
+/** Rueckfrage als Blatt von unten, ueber der ganzen Ansicht. */
+function ConfirmSheet({ title, text, confirm, busy, onCancel, onConfirm }) {
+  return (
+    <motion.div
+      className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 px-3"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={busy ? undefined : onCancel}
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        className="pb-safe mb-3 w-full max-w-xl rounded-3xl bg-surface p-5 shadow-card"
+        initial={{ y: 40 }}
+        animate={{ y: 0 }}
+        exit={{ y: 40 }}
+        transition={{ duration: 0.18 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p id="confirm-title" className="font-serif text-2xl font-semibold tracking-tight">{title}</p>
+        <p className="mt-1 text-ink-2">{text}</p>
+        <div className="mt-4 flex gap-2">
+          <Button variant="outline" className="flex-1" disabled={busy} onClick={onCancel}>Abbrechen</Button>
+          <Button className="flex-1" disabled={busy} onClick={onConfirm}>{busy ? <Spinner /> : confirm}</Button>
+        </div>
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -492,7 +533,7 @@ function OwnerPanel({ round, busy, onOwner }) {
   )
 }
 
-const PHASE_LABEL = { pick: 'Auswahl läuft – Wörter können gezogen werden', countdown: 'Countdown – nur noch Tipps', closed: 'Aufgelöst' }
+const PHASE_LABEL = { pick: 'Auswahl läuft – Wörter können gezogen werden', countdown: 'Countdown – nur noch Tipps und Festlegen', closed: 'Aufgelöst' }
 
 /**
  * "Spiel verwalten" - nur fuer den Besitzer: Stand der Runde auf einen Blick,
@@ -528,6 +569,8 @@ function AdminView({ game, deck, vocab, busy, now, onOwner }) {
       </section>
 
       <OwnerPanel round={round} busy={busy} onOwner={onOwner} />
+
+      <RoundLog />
 
       <section className="rounded-3xl bg-surface p-5 shadow-card">
         <h2 className="text-sm font-semibold">Wortpool und Termin</h2>
@@ -644,9 +687,22 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
               </p>
             )}
           </>
+        ) : game.draw ? (
+          <>
+            <p role="status" className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
+              Du hast noch kein Wort festgelegt – das geht bis zur Auflösung
+              {round.phase === 'countdown' && round.chooseUntil ? ` (noch ${minutesLeft(round.chooseUntil, now)} Min.).` : ' der Runde.'}
+            </p>
+            <Button className="mt-4 w-full" disabled={busy} onClick={onDraw}>
+              <Icon name="chat" size={18} /> Auswahl ansehen
+            </Button>
+          </>
         ) : round.phase === 'countdown' ? (
           <p className="mt-4 text-ink-2">
-            In dieser {round.trial ? 'Proberunde' : 'Runde'} hat schon jemand sein Wort untergebracht – jetzt kann niemand mehr ziehen. Einen Tipp abgeben kannst du trotzdem.
+            {round.firstSaid
+              ? `Diese ${round.trial ? 'Proberunde' : 'Runde'} läuft schon: ${round.firstSaid.name} hat um ${clock(round.firstSaid.at)} Uhr ein Wort untergebracht. `
+              : `In dieser ${round.trial ? 'Proberunde' : 'Runde'} hat schon jemand ein Wort untergebracht. `}
+            {round.trial ? 'Ziehen geht hier nicht mehr.' : `Ziehen geht erst wieder in der nächsten Runde (ab ${weekdayClock(round.end)}).`} Tippen kannst du trotzdem.
           </p>
         ) : (
           <>
@@ -655,18 +711,10 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
                 ? 'Zum Ausprobieren: Zieh drei Wörter, such dir eins aus und hak es gleich ab. Punkte gibt es in der Proberunde nicht.'
                 : `Zieh drei Wörter, such dir eins aus und bring es im Meeting unauffällig unter.${others ? ` Klappt es, gibt es ${points(game.points.placed)}.` : ''}`}
             </p>
-            {game.draw ? (
-              <Button className="mt-4 w-full" disabled={busy} onClick={onDraw}>
-                <Icon name="chat" size={18} /> Auswahl ansehen
-              </Button>
-            ) : (
-              <>
-                <Button className="mt-4 w-full" disabled={busy || !game.canDraw} onClick={onDraw}>
-                  {busy ? <Spinner /> : <Icon name="chat" size={18} />} Drei Wörter ziehen
-                </Button>
-                <p className="mt-2 text-center text-sm text-ink-3">Einmal neu ziehen ist erlaubt. Ziehen geht, bis die erste Person ihr Wort untergebracht hat.</p>
-              </>
-            )}
+            <Button className="mt-4 w-full" disabled={busy || !game.canDraw} onClick={onDraw}>
+              {busy ? <Spinner /> : <Icon name="chat" size={18} />} Drei Wörter ziehen
+            </Button>
+            <p className="mt-2 text-center text-sm text-ink-3">Einmal neu ziehen ist erlaubt. Ziehen geht, bis die erste Person ihr Wort untergebracht hat.</p>
           </>
         )}
         {stats.tried > 0 && (
