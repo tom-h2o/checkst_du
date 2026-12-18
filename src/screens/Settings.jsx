@@ -8,7 +8,7 @@ import { deckOf } from '../lib/decks.js'
 import {
   disableReminder, enableReminder, needsInstall, pushSupported, reminderStatus, sendTestReminder, setReminderHour,
 } from '../lib/push.js'
-import { hasVoice, speak, speechSupported } from '../lib/speech.js'
+import { canSpeak, hasVoice, speak } from '../lib/speech.js'
 import { filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
 import { Button, Icon, Section, Segmented, Spinner } from '../components/ui.jsx'
 import MeetingAdmin, { SelectionAndTopics } from '../components/MeetingAdmin.jsx'
@@ -56,11 +56,12 @@ function Toggle({ checked, onChange, label, disabled }) {
 
 function Speech({ settings, deck }) {
   const [voiceMissing, setVoiceMissing] = useState(false)
+  const [lastVoice, setLastVoice] = useState(null) // 'audio' | 'device' nach "Probe hören"
   useEffect(() => {
     hasVoice(deck.voice).then((found) => setVoiceMissing(!found))
   }, [deck.voice])
 
-  if (!speechSupported()) return <p className="text-ink-2">Dieser Browser hat keine Sprachausgabe.</p>
+  if (!canSpeak()) return <p className="text-ink-2">Dieser Browser hat keine Sprachausgabe.</p>
 
   const region = deck.voice
 
@@ -81,23 +82,22 @@ function Speech({ settings, deck }) {
           options={[{ value: 'normal', label: 'Normal' }, { value: 'slow', label: 'Langsam' }]}
         />
       </div>
-      <div className="mt-2 border-t border-line">
-        <Row label="Auch bei stummem iPhone" hint="Beim Antippen den Stummschalter umgehen. Test – bleibt es dann ganz still, wieder ausschalten.">
-          <Toggle
-            label="Auch bei stummem iPhone vorlesen"
-            checked={settings.silentOverride}
-            onChange={(silentOverride) => updateSettings({ silentOverride })}
-          />
-        </Row>
-      </div>
       <Button
         variant="secondary"
         className="mt-1 w-full"
-        onClick={() => speak(deck.sample, { region, rate: settings.speechRate, tapped: settings.silentOverride })}
+        onClick={() => speak(deck.sample, { region, rate: settings.speechRate, tapped: true }).then(setLastVoice)}
       >
         <Icon name="speaker" size={18} /> Probe hören
       </Button>
-      {voiceMissing && (
+      {lastVoice === 'audio' && (
+        <p className="mt-3 text-sm text-ink-3">Google-Stimme – klingt auch, wenn das iPhone stumm geschaltet ist.</p>
+      )}
+      {lastVoice === 'device' && (
+        <p className="mt-3 text-sm text-ink-3">
+          Gerätestimme – die Google-Stimme ist gerade nicht erreichbar (z. B. offline). Bei stummem iPhone bleibt es still.
+        </p>
+      )}
+      {lastVoice === 'device' && voiceMissing && (
         <p className="mt-3 text-sm text-ink-3">
           Auf diesem Gerät ist keine deutsche Stimme installiert. Auf dem iPhone: Einstellungen →
           Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch.

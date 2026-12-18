@@ -12,6 +12,7 @@ import { getState, recordAnswer, useStore } from '../lib/store.js'
 import { DEFAULT_FILTER, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
 import { Button, Icon, Meter, Spinner } from '../components/ui.jsx'
 import { useSpeak } from '../components/SpeakButton.jsx'
+import { prefetchAudio } from '../lib/audio.js'
 import FlashCard from '../components/FlashCard.jsx'
 import { useVisibleArea } from '../lib/useVisibleArea.js'
 
@@ -215,6 +216,11 @@ export default function Session({ options, onClose, onRestart }) {
   useEffect(() => {
     if (typing && phase === 'ask') inputRef.current?.focus({ preventScroll: true })
   }, [index, typing, phase])
+
+  // Aussprache der Karte vorladen, damit sie beim Antippen sofort klingt.
+  useEffect(() => {
+    if (item?.word) prefetchAudio(item.word.term, item.word.ex)
+  }, [index]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Automatisch vorlesen: das Stichwort, sobald die Karte erscheint; in der
   // Gegenrichtung und bei Verbformen erst die Aufloesung.

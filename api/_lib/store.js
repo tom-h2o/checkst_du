@@ -4,7 +4,7 @@
 import { createSign } from 'node:crypto'
 import { createMockStore, mockState } from './mock.js'
 
-const SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
+const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://sheets.googleapis.com/v4/spreadsheets'
 
@@ -28,16 +28,18 @@ function serviceAccount() {
 
 const b64url = (input) => Buffer.from(input).toString('base64url')
 
-let cachedToken = null
+const cachedTokens = new Map() // je Berechtigung (scope) ein Token
 
-async function accessToken() {
+/** Zugriffstoken des Service-Accounts fuer die angegebene Berechtigung. */
+export async function accessToken(scope = SHEETS_SCOPE) {
   const now = Math.floor(Date.now() / 1000)
-  if (cachedToken && cachedToken.exp - 60 > now) return cachedToken.value
+  const cached = cachedTokens.get(scope)
+  if (cached && cached.exp - 60 > now) return cached.value
 
   const sa = serviceAccount()
   const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
   const claims = b64url(
-    JSON.stringify({ iss: sa.client_email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 }),
+    JSON.stringify({ iss: sa.client_email, scope, aud: TOKEN_URL, iat: now, exp: now + 3600 }),
   )
   const signature = createSign('RSA-SHA256').update(`${header}.${claims}`).sign(sa.private_key, 'base64url')
 
@@ -53,8 +55,8 @@ async function accessToken() {
   if (!res.ok) {
     throw new Error(`Google-Anmeldung fehlgeschlagen (${res.status}): ${json.error_description || json.error || ''}`)
   }
-  cachedToken = { value: json.access_token, exp: now + (json.expires_in || 3600) }
-  return cachedToken.value
+  cachedTokens.set(scope, { value: json.access_token, exp: now + (json.expires_in || 3600) })
+  return json.access_token
 }
 
 const a1 = (tab, range) => `'${tab.replace(/'/g, "''")}'!${range}`

@@ -3,6 +3,7 @@
 // Sheet abgeglichen.
 import { useSyncExternalStore } from 'react'
 import { ApiError, api, setPassword } from './api.js'
+import { loadAudio } from './audio.js'
 import { today } from './dates.js'
 import { DECKS, DECK_LIST, PRIMARY_DECK } from './decks.js'
 import { applyAnswer, cardKey } from './session.js'
@@ -52,7 +53,6 @@ export const DEFAULT_SETTINGS = {
   autoSpeak: true,
   speechRate: 'normal', // normal | slow
   flipDecks: [], // Stapel, in denen Karten nur umgedreht und selbst bewertet werden
-  silentOverride: false, // beim Antippen den Stummschalter des iPhones umgehen (Test)
   newPerDayByDeck: {}, // je Stapel; ohne Eintrag gilt newPerDay
   filters: {}, // je Stapel, siehe lib/filters.js
 }
@@ -177,6 +177,7 @@ export async function refresh() {
     loadGame()
     loadFeedback()
     loadProposals()
+    loadAudio()
     return true
   } catch (err) {
     handleError(err, deck)

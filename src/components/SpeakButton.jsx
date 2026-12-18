@@ -1,4 +1,4 @@
-import { speak, speechSupported } from '../lib/speech.js'
+import { canSpeak, speak } from '../lib/speech.js'
 import { useStore } from '../lib/store.js'
 import { Icon } from './ui.jsx'
 
@@ -7,21 +7,19 @@ import { Icon } from './ui.jsx'
  */
 export function useSpeak() {
   const rate = useStore((s) => s.settings.speechRate)
-  const silentOverride = useStore((s) => s.settings.silentOverride)
-  return (text, { tapped = false } = {}) =>
-    speak(text, { region: 'de', rate, tapped: tapped && silentOverride })
+  return (text, { tapped = false } = {}) => speak(text, { region: 'de', rate, tapped })
 }
 
 export default function SpeakButton({ text, className = '' }) {
   const say = useSpeak()
-  if (!speechSupported() || !text) return null
+  if (!canSpeak() || !text) return null
   return (
     <button
       type="button"
       onClick={(event) => {
         // Die Karte selbst kann antippbar sein (Zufallsmodus) - nur vorlesen.
         event.stopPropagation()
-        // Angetippt: Stummschalter umgehen, falls in den Einstellungen gewuenscht.
+        // Im Tipp-Ereignis: schaltet die Wiedergabe auf dem iPhone frei.
         say(text, { tapped: true })
       }}
       // Fokus bleibt im Eingabefeld, damit die Tastatur offen bleibt.
