@@ -111,9 +111,11 @@ export const minutesLeft = (iso, now = Date.now()) => Math.max(0, Math.ceil((Dat
  * Kurze Hinweise zum Stand der Runde fuer Startseite und Meeting-Ansicht:
  * wie lange noch getippt werden kann, wer ein Wort hat, wer abgehakt hat, wo
  * der eigene Tipp fehlt. `strong` hebt hervor, was gerade draengt.
+ * Mit `compact` (Startseite) fasst ein einziger Hinweis zusammen, wie viele
+ * Kollegen ein Wort haben und abgehakt haben - statt einem je Person.
  * @returns {{ key: string, text: string, strong?: boolean }[]}
  */
-export function roundBadges(game, now = Date.now()) {
+export function roundBadges(game, now = Date.now(), { compact = false } = {}) {
   const round = game?.round
   if (!round || round.phase === 'closed') return []
   const badges = []
@@ -124,6 +126,39 @@ export function roundBadges(game, now = Date.now()) {
   }
   const missing = game.targets.filter((t) => !t.myTip).length
   if (missing > 0) badges.push({ key: 'tip', text: missing === 1 ? 'Ein Tipp fehlt noch' : `${missing} Tipps fehlen noch`, strong: Boolean(round.tipUntil) })
+  if (compact) {
+    const total = game.targets.length
+    const ticked = game.targets.filter((t) => t.ticked).length
+    if (total > 0) {
+      const text = ticked === total && total > 1 ? 'Alle haben abgehakt' : ticked > 0 ? `${total} mit Wort · ${ticked} abgehakt` : `${total} mit Wort`
+      badges.push({ key: 'players', text })
+    }
+    return badges
+  }
   for (const t of game.targets) badges.push({ key: t.id, text: t.ticked ? `${t.player} hat abgehakt` : `${t.player} hat ein Wort` })
   return badges
+}
+
+/**
+ * Was die Startseite zum Spiel sagt. Der Knopf heisst immer "Zum Spiel" und
+ * fuehrt in die Uebersicht; Hinweis und Hervorhebung zeigen, ob dort etwas
+ * zu tun ist. Die erste passende Zeile gewinnt. Fehlende Tipps nennt bei
+ * eigenem Wort der Hinweis-Chip (roundBadges), der Text bleibt beim Wort.
+ * @returns {{ hint: string, urgent: boolean }}
+ */
+export function teaserState(game) {
+  const round = game?.round
+  if (!round) return { hint: 'Drei Wörter ziehen, eins aussuchen und im Meeting unauffällig unterbringen.', urgent: false }
+  const mine = game.mine
+  const missing = (game.targets ?? []).filter((t) => !t.myTip).length
+  if (mine?.status === 'open' && round.canSay) return { hint: 'Dein Wort für diese Runde – nach dem Meeting abhaken:', urgent: true }
+  if (mine) return { hint: round.trial ? 'Dein Wort für die Proberunde:' : 'Dein Wort für diese Runde:', urgent: missing > 0 }
+  if (game.draw) return { hint: 'Deine Auswahl wartet – such dir ein Wort aus.', urgent: true }
+  if (game.canDraw) {
+    return { hint: round.trial ? 'Proberunde: Du kannst drei Wörter ziehen.' : 'Diese Woche ist noch alles offen: Du kannst drei Wörter ziehen.', urgent: true }
+  }
+  if (missing > 0) return { hint: missing === 1 ? 'Ein Tipp fehlt noch.' : `${missing} Tipps fehlen noch.`, urgent: true }
+  if (round.phase === 'countdown') return { hint: 'Jemand hat sein Wort schon untergebracht – jetzt werden nur noch Tipps abgegeben.', urgent: false }
+  if (round.phase === 'closed') return { hint: 'Runde aufgelöst – schau dir an, wer was gesagt hat.', urgent: false }
+  return { hint: 'Schau dir an, wer schon ein Wort hat.', urgent: false }
 }

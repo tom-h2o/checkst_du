@@ -9,6 +9,7 @@ import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
+import MeetingAdmin from '../components/MeetingAdmin.jsx'
 import MeetingRules from './MeetingRules.jsx'
 import MeetingGuide, { guideSeen } from './MeetingGuide.jsx'
 
@@ -23,25 +24,36 @@ const weekdayClock = (iso) => `${new Date(iso).toLocaleDateString('de-DE', { wee
 // sehen, wer abgehakt hat und wie lange noch getippt werden kann.
 const POLL_MS = 20_000
 
+/** Rueckmeldung nach einem Zug des Besitzers. */
+const OWNER_NOTICE = {
+  trial_start: 'Proberunde gestartet – alle sehen sie jetzt.',
+  trial_end: 'Proberunde beendet und aufgelöst.',
+  close_round: 'Runde geschlossen – Wörter und Punkte sind sichtbar.',
+  restart_round: 'Runde neu gestartet – alle können neu ziehen.',
+}
+const NOTICE_MS = 4000
+
 /**
  * Meeting-Spiel in Wochenrunden: drei Woerter ziehen, eins waehlen, im Meeting
  * unterbringen und abhaken. Die Kollegen tippen, welches Wort es war. Den
  * Stand haelt der Server (Blaetter "Challenges" und "Tipps"), damit alle
  * dieselbe Runde und dieselbe Rangliste sehen.
+ *
+ * Von der Startseite aus geht es immer in die Uebersicht; gezogen wird nur
+ * dort, mit eigenem Tipp auf "Drei Wörter ziehen". Der Besitzer erreicht
+ * ueber das Zahnrad oben rechts "Spiel verwalten".
+ *
+ * @param {{ onClose: () => void, initialView?: 'hub' | 'guide' | 'rules' | 'admin' }} props
  */
-/**
- * @param {{ onClose: () => void, initialView?: string, start?: 'draw' }} props
- *   start "draw": von der Startseite aus direkt zur Auswahl (ziehen, falls noch keine da ist)
- */
-export default function Meeting({ onClose, initialView, start }) {
+export default function Meeting({ onClose, initialView }) {
   const [deck] = useState(() => deckOf(getState().deck))
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
   const game = useStore((s) => s.game)
   const owner = useStore((s) => s.me.owner)
 
-  // Beim ersten Oeffnen zeigt das Spiel seine Kurzanleitung.
-  const [view, setView] = useState(() => initialView ?? (guideSeen() ? 'hub' : 'guide')) // hub | draw | challenge | tip | outcome | rules | guide
+  // Beim ersten Oeffnen zeigt das Spiel seine Kurzanleitung. Die Verwaltung gibt es nur fuer den Besitzer.
+  const [view, setView] = useState(() => (initialView === 'admin' && !owner ? 'hub' : initialView) ?? (guideSeen() ? 'hub' : 'guide')) // hub | draw | challenge | tip | outcome | rules | guide | admin
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
   const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
@@ -49,6 +61,7 @@ export default function Meeting({ onClose, initialView, start }) {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('') // Rueckmeldung nach einem Zug des Besitzers
   const [now, setNow] = useState(() => Date.now())
 
   const byId = useMemo(() => new Map(vocab.map((w) => [w.id, w])), [vocab])
@@ -59,8 +72,6 @@ export default function Meeting({ onClose, initialView, start }) {
     loadGame().then((ok) => {
       setLoading(false)
       if (!ok) setError('Der Spielstand ließ sich nicht laden. Bist du online?')
-      // Von der Startseite "Drei Wörter ziehen": gleich zur Auswahl (beim ersten Mal erst nach der Anleitung).
-      else if (start === 'draw' && view !== 'guide') openDraw()
     })
     // Solange die Ansicht offen und sichtbar ist, den Stand regelmaessig neu holen.
     const timer = setInterval(() => {
@@ -70,14 +81,25 @@ export default function Meeting({ onClose, initialView, start }) {
     return () => clearInterval(timer)
   }, [])
 
-  /** Fuehrt einen Zug aus; bei einem Fehler bleibt die Ansicht stehen und zeigt ihn. */
-  async function act(body, then) {
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  /**
+   * Fuehrt einen Zug aus; bei einem Fehler bleibt die Ansicht stehen und zeigt
+   * ihn. `done` ist eine Rueckmeldung, die nach Erfolg kurz erscheint.
+   */
+  async function act(body, then, done = '') {
     if (busy) return
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       await gameAction(body)
       setNow(Date.now())
+      if (done) setNotice(done)
       then?.()
     } catch (err) {
       setError(message(err))
@@ -96,9 +118,16 @@ export default function Meeting({ onClose, initialView, start }) {
 
   const back = () => {
     setError('')
+    setNotice('')
     setPicked(null)
     setConfirmResolve(null)
     setView('hub')
+  }
+
+  const openAdmin = () => {
+    setError('')
+    setNotice('')
+    setView('admin')
   }
 
   /** Zur Auswahl: vorhandene zeigen, sonst auf dem Server ziehen. Liest den neuesten Stand. */
@@ -154,6 +183,23 @@ export default function Meeting({ onClose, initialView, start }) {
     title = 'Spielregeln'
     onBack = back
     body = <MeetingRules game={game?.round ? game : null} vocab={vocab} />
+  } else if (view === 'admin' && owner) {
+    title = 'Spiel verwalten'
+    onBack = back
+    body = game?.round ? (
+      <AdminView
+        game={game}
+        deck={deck}
+        vocab={vocab}
+        busy={busy}
+        now={now}
+        onOwner={(action) => act({ action }, null, OWNER_NOTICE[action])}
+      />
+    ) : loading ? (
+      <div className="flex justify-center pt-24 text-ink-3"><Spinner size={28} /></div>
+    ) : (
+      <p className="px-2 pt-10 text-center text-ink-2">Zum Verwalten braucht das Spiel eine Internetverbindung.</p>
+    )
   } else if (view === 'outcome' && outcome) {
     const closed = game?.round.phase === 'closed'
     body = (
@@ -197,7 +243,9 @@ export default function Meeting({ onClose, initialView, start }) {
         <p className="mt-1 text-ink-2">
           Such dir eins aus und bring es im nächsten Meeting unauffällig unter. Festgelegt ist festgelegt – das Wort lässt sich danach nicht mehr wechseln.
         </p>
-        <p className="mt-2 text-sm text-ink-3">Die drei Wörter bleiben für dich reserviert – auch wenn du die App schließt. Wählen kannst du bis zum ersten „Untergebracht“ im Meeting.</p>
+        <p className="mt-2 text-sm text-ink-3">
+          Kein Grund zur Eile: Die drei Wörter bleiben für dich reserviert – auch wenn du jetzt zurückgehst oder die App schließt. Wählen kannst du bis zum ersten „Untergebracht“ im Meeting.
+        </p>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.ul
             key={draw.options.join(',')}
@@ -284,7 +332,7 @@ export default function Meeting({ onClose, initialView, start }) {
         now={now}
         resolveBar={resolveBar}
         owner={owner}
-        onOwner={(action) => act({ action })}
+        onAdmin={openAdmin}
         onDraw={openDraw}
         onOpen={() => setView('challenge')}
         onRules={() => setView('rules')}
@@ -299,7 +347,8 @@ export default function Meeting({ onClose, initialView, start }) {
   }
 
   if (view === 'guide') {
-    return <MeetingGuide game={game?.round ? game : null} onDone={start === 'draw' ? openDraw : back} onRules={() => setView('rules')} />
+    // Nach der Anleitung immer in die Uebersicht - gezogen wird erst auf eigenen Tipp.
+    return <MeetingGuide game={game?.round ? game : null} onDone={back} onRules={() => setView('rules')} />
   }
 
   return (
@@ -316,10 +365,18 @@ export default function Meeting({ onClose, initialView, start }) {
             </button>
           )}
           <span className="text-sm font-medium text-ink-3">{title}</span>
-          <span className="size-10" />
+          {/* Der Besitzer erreicht die Verwaltung von der Uebersicht aus immer oben rechts. */}
+          {owner && !onBack && view !== 'admin' ? (
+            <button type="button" onClick={openAdmin} aria-label="Spiel verwalten" title="Spiel verwalten" className="flex size-10 items-center justify-center rounded-full text-ink-2 active:bg-raised">
+              <Icon name="settings" />
+            </button>
+          ) : (
+            <span className="size-10" />
+          )}
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
           {error && <p role="alert" className="mb-4 rounded-2xl bg-bad-soft px-4 py-3 text-sm text-bad">{error}</p>}
+          {notice && <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-good-soft px-4 py-3 text-sm text-good"><Icon name="check" size={16} /> {notice}</p>}
           {body}
         </div>
         {footer && <footer className="pb-safe px-5 pt-2">{footer}</footer>}
@@ -435,9 +492,101 @@ function OwnerPanel({ round, busy, onOwner }) {
   )
 }
 
-/** Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, Rangliste, Aufloesungen, Regeln. */
-function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onOwner }) {
+const PHASE_LABEL = { pick: 'Auswahl läuft – Wörter können gezogen werden', countdown: 'Countdown – nur noch Tipps', closed: 'Aufgelöst' }
+
+/**
+ * "Spiel verwalten" - nur fuer den Besitzer: Stand der Runde auf einen Blick,
+ * Proberunde und Rundensteuerung, gemeinsamer Wortpool und Meeting-Termin.
+ */
+function AdminView({ game, deck, vocab, busy, now, onOwner }) {
+  const { round } = game
+  const players = round.players ?? []
+  const ticked = players.filter((p) => p.ticked).length
+  const left = round.tipUntil ? minutesLeft(round.tipUntil, now) : null
+  return (
+    <div className="space-y-4 pb-4">
+      <section className="rounded-3xl bg-surface p-5 shadow-card">
+        <h2 className="text-sm font-semibold">{round.trial ? 'Proberunde' : 'Diese Runde'}</h2>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-ink-3">Stand</dt>
+          <dd>{PHASE_LABEL[round.phase]}{left != null ? ` · noch ${left} Min.` : ''}</dd>
+          {!round.trial && (
+            <>
+              <dt className="text-ink-3">Meeting</dt>
+              <dd>{weekdayClock(round.meetingAt)}</dd>
+              <dt className="text-ink-3">Schluss</dt>
+              <dd>spätestens {weekdayClock(round.end)}</dd>
+            </>
+          )}
+          <dt className="text-ink-3">Mit Wort</dt>
+          <dd>
+            {players.length === 0
+              ? round.phase === 'closed' ? '–' : 'noch niemand'
+              : `${players.map((p) => p.name).join(', ')} (${ticked} abgehakt)`}
+          </dd>
+        </dl>
+      </section>
+
+      <OwnerPanel round={round} busy={busy} onOwner={onOwner} />
+
+      <section className="rounded-3xl bg-surface p-5 shadow-card">
+        <h2 className="text-sm font-semibold">Wortpool und Termin</h2>
+        <p className="mt-0.5 mb-4 text-sm text-ink-3">Gilt für alle Mitspieler, unabhängig von ihrem eigenen Lernfilter.</p>
+        <MeetingAdmin deck={deck} vocab={vocab} />
+      </section>
+
+      <p className="px-1 text-sm text-ink-3">
+        Mitspieler einladen, neue Codes oder entfernen: unter Einstellungen → Mitspieler.
+      </p>
+    </div>
+  )
+}
+
+/** Eine aufgeloeste Runde: wer was gesagt hat, wer es erkannt hat. `highlight` hebt die juengste hervor. */
+function FeedRound({ round: r, highlight = false }) {
+  return (
+    <section className={`rounded-3xl bg-surface p-5 shadow-card ${highlight ? 'ring-2 ring-accent' : ''}`}>
+      <h2 className="text-sm font-semibold">
+        {highlight ? 'Zuletzt aufgelöst' : 'Aufgelöst'} · {r.trial ? 'Proberunde' : 'Runde'} vom {formatDay(r.date)}
+      </h2>
+      {r.trial && <p className="mt-0.5 text-sm text-ink-3">Nur zum Ausprobieren – ohne Punkte.</p>}
+      <ul className="mt-3 divide-y divide-line">
+        {r.entries.map((f) => {
+          const right = f.tips.filter((t) => t.correct)
+          const wrong = f.tips.filter((t) => !t.correct)
+          return (
+            <li key={f.player} className="py-3">
+              <p>
+                <span className="font-medium">{f.player}</span>{' '}
+                {f.said ? 'hat' : 'wollte'} <span className="font-serif text-lg font-semibold" lang="de">„{f.word}“</span>{' '}
+                {f.said ? 'untergebracht' : 'unterbringen – nicht geschafft'}
+              </p>
+              {f.said && (
+                <p className="mt-0.5 text-sm text-ink-3">
+                  {right.length ? `Erkannt von ${right.map((t) => t.player).join(', ')}` : 'Von niemandem erkannt'}
+                </p>
+              )}
+              {wrong.length > 0 && (
+                <p className="mt-0.5 text-sm text-ink-3">
+                  Daneben: {wrong.map((t) => `${t.player} („${t.word}“)`).join(', ')}
+                </p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, die
+ * juengste Aufloesung, Rangliste, fruehere Runden (eingeklappt), Regeln.
+ */
+function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onAdmin }) {
   const [scope, setScope] = useState('month') // month | total
+  const [showFeed, setShowFeed] = useState(false)
+  const [latest, ...earlier] = game.feed
   const others = game.players.length > 1
   const stats = meetingStats(history)
   const board = [...game.board].sort((a, b) => b[scope] - a[scope] || b.total - a.total || a.name.localeCompare(b.name, 'de'))
@@ -447,11 +596,19 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
   return (
     <div className="space-y-4 pb-4">
       <section className="rounded-3xl bg-surface p-6 shadow-card">
-        <p className="text-xs font-medium text-ink-3">
-          {round.trial
-            ? 'Proberunde zum Ausprobieren'
-            : round.phase === 'closed' ? 'Runde beendet' : `Runde bis ${formatDay(round.id)} · Meeting ${weekdayClock(round.meetingAt)}`}
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-medium text-ink-3">
+            {round.trial
+              ? 'Proberunde zum Ausprobieren'
+              : round.phase === 'closed' ? 'Runde beendet' : `Runde bis ${formatDay(round.id)} · Meeting ${weekdayClock(round.meetingAt)}`}
+          </p>
+          {/* Laeuft eine Proberunde, fuehrt der Besitzer sie von hier aus zu Ende. */}
+          {owner && round.trial && (
+            <button type="button" onClick={onAdmin} className="shrink-0 text-xs font-medium text-accent">
+              Verwalten
+            </button>
+          )}
+        </div>
         {badges.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5">
             {badges.map((b) => (
@@ -551,6 +708,8 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
         </section>
       )}
 
+      {latest && <FeedRound round={latest} highlight />}
+
       {others && (
         <section className="rounded-3xl bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-3">
@@ -588,39 +747,29 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
         </section>
       )}
 
-      {game.feed.map((r) => (
-        <section key={r.id} className="rounded-3xl bg-surface p-5 shadow-card">
-          <h2 className="text-sm font-semibold">Aufgelöst · {r.trial ? 'Proberunde' : 'Runde'} vom {formatDay(r.date)}</h2>
-          {r.trial && <p className="mt-0.5 text-sm text-ink-3">Nur zum Ausprobieren – ohne Punkte.</p>}
-          <ul className="mt-3 divide-y divide-line">
-            {r.entries.map((f) => {
-              const right = f.tips.filter((t) => t.correct)
-              const wrong = f.tips.filter((t) => !t.correct)
-              return (
-                <li key={f.player} className="py-3">
-                  <p>
-                    <span className="font-medium">{f.player}</span>{' '}
-                    {f.said ? 'hat' : 'wollte'} <span className="font-serif text-lg font-semibold" lang="de">„{f.word}“</span>{' '}
-                    {f.said ? 'untergebracht' : 'unterbringen – nicht geschafft'}
-                  </p>
-                  {f.said && (
-                    <p className="mt-0.5 text-sm text-ink-3">
-                      {right.length ? `Erkannt von ${right.map((t) => t.player).join(', ')}` : 'Von niemandem erkannt'}
-                    </p>
-                  )}
-                  {wrong.length > 0 && (
-                    <p className="mt-0.5 text-sm text-ink-3">
-                      Daneben: {wrong.map((t) => `${t.player} („${t.word}“)`).join(', ')}
-                    </p>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ))}
+      {/* Aeltere Aufloesungen nur auf Wunsch - die Uebersicht bleibt kurz. */}
+      {earlier.length > 0 &&
+        (showFeed ? (
+          earlier.map((r) => <FeedRound key={r.id} round={r} />)
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowFeed(true)}
+            className="w-full rounded-3xl bg-surface p-4 text-sm font-medium text-ink-2 shadow-card active:opacity-80"
+          >
+            Frühere Runden ({earlier.length})
+          </button>
+        ))}
 
-      {owner && <OwnerPanel round={round} busy={busy} onOwner={onOwner} />}
+      {owner && (
+        <button type="button" onClick={onAdmin} className="flex w-full items-center justify-between gap-3 rounded-3xl bg-surface p-5 text-left shadow-card active:opacity-80">
+          <span>
+            <span className="block text-sm font-semibold">Spiel verwalten</span>
+            <span className="block text-sm text-ink-2">Proberunde, Runde schließen oder neu starten, Wortpool und Termin.</span>
+          </span>
+          <Icon name="settings" size={20} className="shrink-0 text-ink-2" />
+        </button>
+      )}
 
       <section className="rounded-3xl bg-surface p-5 shadow-card">
         <button type="button" onClick={onGuide} className="flex w-full items-center justify-between gap-3 text-left active:opacity-80">

@@ -84,6 +84,26 @@ export function Meter({ value, label, className = '' }) {
   )
 }
 
+/** Auswahl aus wenigen Optionen nebeneinander (wie ein iOS-Segmented-Control). */
+export function Segmented({ value, options, onChange, label }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-raised p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`min-h-10 rounded-xl px-2 text-sm font-medium ${value === o.value ? 'bg-surface text-ink shadow-card' : 'text-ink-2'}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Section({ title, hint, children, className = '' }) {
   return (
     <section className={`rounded-3xl bg-surface p-5 shadow-card ${className}`}>
