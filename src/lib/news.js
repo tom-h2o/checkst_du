@@ -4,6 +4,16 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-18-woerter',
+    date: '2026-12-18',
+    title: 'Wörterbuch',
+    items: [
+      'Neuer Tab „Wörter“: alle Wörter zum Nachschlagen, mit Suche, Themen und deinem Lernstand.',
+      'Antippen zeigt die ganze Karte mit Beispielsatz, Vorlesen und ähnlichen Wörtern.',
+      'Im Browser auf dem Handy erklärt die App einmal, wie du sie auf den Homescreen legst. Die Anleitung steht auch in den Einstellungen.',
+    ],
+  },
+  {
     id: '2026-12-18-feedback',
     date: '2026-12-18',
     title: 'Feedback',

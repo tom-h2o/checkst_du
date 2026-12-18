@@ -7,6 +7,7 @@ import { formatDay, today } from '../lib/dates.js'
 import { buildVocabQueue } from '../lib/session.js'
 import { summarize } from '../lib/stats.js'
 import { Button, Icon, Section, Spinner, percent } from '../components/ui.jsx'
+import { InstallBanner } from '../components/InstallHint.jsx'
 
 function SyncStatus() {
   const sync = useStore((s) => s.sync)
@@ -173,6 +174,7 @@ export default function Home({ onStart, onNavigate }) {
       </header>
 
       <FeedbackHint onOpen={() => onNavigate('settings', 'feedback')} />
+      <InstallBanner />
 
       {/* Reihenfolge: zuerst Lernen (die taegliche Aufgabe), dann das
           Meeting-Spiel, dann Stoebern. Kehrt 4863e4c bewusst um. */}

@@ -10,12 +10,14 @@ import Session from './screens/Session.jsx'
 import Random from './screens/Random.jsx'
 import Meeting from './screens/Meeting.jsx'
 import Stats from './screens/Stats.jsx'
+import Words from './screens/Words.jsx'
 import WhatsNew from './components/WhatsNew.jsx'
 import { markNewsSeen, unseenNews } from './lib/news.js'
 import Settings from './screens/Settings.jsx'
 
 const TABS = [
   { name: 'home', label: 'Start', icon: 'home' },
+  { name: 'words', label: 'Wörter', icon: 'book' },
   { name: 'stats', label: 'Statistik', icon: 'chart' },
   { name: 'settings', label: 'Einstellungen', icon: 'settings' },
 ]
@@ -98,6 +100,7 @@ export default function App() {
               transition={{ duration: 0.18 }}
             >
               {tab === 'home' && <Home onStart={start} onNavigate={navigate} />}
+              {tab === 'words' && <Words />}
               {tab === 'stats' && <Stats onStart={start} />}
               {tab === 'settings' && <Settings focus={focus} />}
             </motion.div>
@@ -105,7 +108,7 @@ export default function App() {
         </main>
         {/* Schwebende Leiste aus Milchglas; der Inhalt scrollt darunter durch. */}
         <div className="pb-safe pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-5">
-          <nav className="glass pointer-events-auto grid w-full max-w-sm grid-cols-3 rounded-full p-1.5" aria-label="Hauptnavigation">
+          <nav className="glass pointer-events-auto grid w-full max-w-md grid-cols-4 rounded-full p-1.5" aria-label="Hauptnavigation">
             {TABS.map((t) => (
               <button
                 key={t.name}
