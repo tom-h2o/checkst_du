@@ -27,7 +27,7 @@ export default function WhatsNew({ entries, title = 'Neu in Checkst du?', onClos
     <AnimatePresence>
       {entries.length > 0 && (
         <motion.div
-          className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 px-3 sm:items-center"
+          className="fixed inset-0 z-30 flex items-end justify-center bg-black/25 px-3 sm:items-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -37,7 +37,7 @@ export default function WhatsNew({ entries, title = 'Neu in Checkst du?', onClos
             role="dialog"
             aria-modal="true"
             aria-labelledby="news-title"
-            className="pb-safe mb-3 flex max-h-[85vh] w-full max-w-xl flex-col rounded-3xl bg-surface shadow-card"
+            className="glass glass-strong pb-safe mb-3 flex max-h-[85vh] w-full max-w-xl flex-col rounded-3xl"
             initial={{ y: 40 }}
             animate={{ y: 0 }}
             exit={{ y: 40 }}

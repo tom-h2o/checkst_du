@@ -81,8 +81,8 @@ export default function App() {
     )
   } else {
     content = (
-      <div className="mx-auto flex h-full max-w-xl flex-col">
-        <main className="pt-safe flex-1 overflow-y-auto px-5 pb-6">
+      <div className="relative mx-auto h-full max-w-xl">
+        <main className="pt-safe pb-tabbar h-full overflow-y-auto px-5">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={tab}
@@ -97,20 +97,23 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
         </main>
-        <nav className="pb-safe grid grid-cols-3 border-t border-line bg-surface px-2 pt-2" aria-label="Hauptnavigation">
-          {TABS.map((t) => (
-            <button
-              key={t.name}
-              type="button"
-              onClick={() => setTab(t.name)}
-              aria-current={tab === t.name ? 'page' : undefined}
-              className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-xs font-medium ${tab === t.name ? 'text-accent' : 'text-ink-3'}`}
-            >
-              <Icon name={t.icon} size={22} />
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        {/* Schwebende Leiste aus Milchglas; der Inhalt scrollt darunter durch. */}
+        <div className="pb-safe pointer-events-none absolute inset-x-0 bottom-0 flex justify-center px-5">
+          <nav className="glass pointer-events-auto grid w-full max-w-sm grid-cols-3 rounded-full p-1.5" aria-label="Hauptnavigation">
+            {TABS.map((t) => (
+              <button
+                key={t.name}
+                type="button"
+                onClick={() => setTab(t.name)}
+                aria-current={tab === t.name ? 'page' : undefined}
+                className={`flex flex-col items-center gap-0.5 rounded-full py-1.5 text-xs font-medium transition-colors ${tab === t.name ? 'bg-accent-soft text-accent' : 'text-ink-2'}`}
+              >
+                <Icon name={t.icon} size={22} />
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
     )
   }
