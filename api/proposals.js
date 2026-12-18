@@ -9,6 +9,7 @@
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
+import { audioConfigured, syncAudio } from './_lib/tts.js'
 import { acceptProposal, createProposal, loadProposals, rejectProposal, withdrawProposal } from './_lib/proposals.js'
 
 export async function proposalAction(store, me, b) {
@@ -29,6 +30,8 @@ export async function proposalAction(store, me, b) {
     default:
       throw new HttpError(400, 'bad_request', 'Unbekannte action.')
   }
+  // Neues Wort: Aussprache gleich erzeugen (sonst holt es der stuendliche Cron nach).
+  if (wordId && audioConfigured()) await syncAudio(store, { budgetMs: 8_000 }).catch(() => {})
   return { items: await loadProposals(store, me), wordId }
 }
 

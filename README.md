@@ -33,7 +33,7 @@ Unter **Einstellungen → Feedback** melden alle Nutzer Verbesserungsvorschläge
 
 Ohne Netz oder ohne Claude lässt sich eine frei formulierte Erklärung nicht beurteilen. Dann zeigt die App die Lösung („Vergleiche selbst“) und du bewertest dich mit Nochmal, Schwer, Gut oder Leicht.
 
-Außerdem: **SM-2** mit Abständen wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; die Knöpfe unterscheiden sich schon ab der ersten Antwort: Schwer/Gut/Leicht geben beim ersten Mal 1/1/4 Tage, beim zweiten 3/6/10, danach bisheriger Abstand × 1,2 / × Leichtigkeit / × Leichtigkeit × 1,3; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
+Außerdem: **SM-2** mit Abständen wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; die Knöpfe unterscheiden sich schon ab der ersten Antwort: Schwer/Gut/Leicht geben beim ersten Mal 1/1/4 Tage, beim zweiten 3/6/10, danach bisheriger Abstand × 1,2 / × Leichtigkeit / × Leichtigkeit × 1,3; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** mit einer Google-Stimme als Audio-Datei (auch bei stummem iPhone, offline zwischengespeichert; ohne Einrichtung die Sprachausgabe des Geräts), **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
 
 ## Einrichtung
 
@@ -91,6 +91,15 @@ Push funktioniert auf dem iPhone nur in der installierten App (ab iOS 16.4).
 4. In der App unter **Einstellungen → Erinnerung** einschalten und die Stunde wählen. Erinnerungen gibt es nur für den Besitzer.
 
 Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf. Verschickt wird höchstens einmal am Tag, und nur wenn etwas fällig ist oder neue Wörter warten.
+
+### 5. Aussprache mit Google-Stimme (optional)
+
+Ohne diesen Schritt liest die App mit der Stimme des Geräts vor – die bleibt bei stummem iPhone still. Mit ihm kommt die Aussprache als MP3 von Google Cloud Text-to-Speech (Stimme `de-DE-Chirp3-HD-Kore`, änderbar mit `TTS_VOICE`) und klingt auch bei stummem iPhone.
+
+1. **Google Cloud:** Im Projekt des Service-Accounts aus Schritt 1 die [Cloud Text-to-Speech API](https://console.cloud.google.com/apis/library/texttospeech.googleapis.com) aktivieren. Google verlangt dafür ein Rechnungskonto (Kreditkarte). Bis 1 Mio. Zeichen im Monat ist Chirp 3 HD kostenlos ([Preise](https://cloud.google.com/text-to-speech/pricing)); alle Wörter samt Beispielsätzen sind rund 7 000 Zeichen und werden nur einmal erzeugt. Zur Sicherheit unter **Abrechnung → Budgets und Benachrichtigungen** ein Budget von 1 € mit Warnung anlegen.
+2. **Vercel:** Im Projekt unter **Storage → Create → Blob** einen Speicher mit Zugriff **Public** anlegen und mit dem Projekt verbinden. Vercel setzt dabei `BLOB_READ_WRITE_TOKEN`. Danach neu deployen.
+
+Die Dateien entstehen von selbst: stündlich über `/api/cron` (siehe Schritt 4) für alle Wörter, die noch keine haben, sofort nach einem angenommenen Wortvorschlag und sonst beim ersten Antippen (z. B. neue Beispielsätze von Claude). Jede Datei liegt danach dauerhaft in Vercel Blob. Die App lädt alle einmal herunter und hat sie dann auch offline. Klappt etwas nicht, nimmt sie die Stimme des Geräts.
 
 ## Mit Kollegen spielen
 
@@ -201,7 +210,8 @@ api/                 Vercel-Functions
   proposals.js       GET/POST Wortvorschläge (vorschlagen, zurückziehen, annehmen, ablehnen)
   feedback.js        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
   game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
-  push.js, cron.js         Erinnerungen
+  push.js, cron.js         Erinnerungen; cron.js erzeugt außerdem fehlende Aussprache-Dateien
+  tts.js             GET/POST Aussprache als MP3 (Google Text-to-Speech, gespeichert in Vercel Blob)
   _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik, Wochenrechnung,
                            Test-Sheet, Startliste Jugendwörter
 src/

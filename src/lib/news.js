@@ -4,6 +4,17 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-19-aussprache',
+    date: '2026-12-19',
+    title: 'Neue Stimme, auch bei stummem iPhone',
+    items: [
+      'Die Aussprache kommt jetzt als Audio-Datei mit einer natürlicheren Google-Stimme – und ist auch zu hören, wenn das iPhone stumm geschaltet ist.',
+      'Die App lädt die Aussprache aller Wörter einmal herunter. Danach klappt es auch ohne Internet.',
+      'Neue Beispielsätze von Claude bekommen beim ersten Antippen ihre Aufnahme.',
+      'Der Test-Schalter „Auch bei stummem iPhone“ ist weg – er wird nicht mehr gebraucht.',
+    ],
+  },
+  {
     id: '2026-12-18-karte',
     date: '2026-12-18',
     title: 'Karten drehen sich um, klarere Bewertung',

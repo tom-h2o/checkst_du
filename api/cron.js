@@ -1,9 +1,11 @@
 // GET /api/cron - wird stuendlich von aussen aufgerufen (siehe README) und
 // verschickt hoechstens einmal pro Tag die Lern-Erinnerung, sobald die
-// eingestellte Stunde erreicht ist und es etwas zu lernen gibt.
+// eingestellte Stunde erreicht ist und es etwas zu lernen gibt. Ausserdem
+// erzeugt er fehlende Aussprache-Dateien fuer neue Woerter (api/_lib/tts.js).
 import { HttpError, endpoint, sameSecret } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
 import { ensureSchema } from './_lib/schema.js'
+import { audioConfigured, syncAudio } from './_lib/tts.js'
 import {
   localNow, readSettings, reminderConfig, sendToAll, workload, writeSettings,
 } from './_lib/push.js'
@@ -43,7 +45,11 @@ export default endpoint(
     async GET() {
       const store = getStore()
       await ensureSchema(store)
-      return runReminder(store)
+      const reminder = await runReminder(store)
+      // Danach fehlende Aussprache-Dateien erzeugen; ein Fehler dort darf die Erinnerung nicht stoeren.
+      let audio = { skipped: true }
+      if (audioConfigured()) audio = await syncAudio(store).catch((err) => ({ error: String(err.message || err) }))
+      return { ...reminder, audio }
     },
   },
   { auth: cronAuth },
