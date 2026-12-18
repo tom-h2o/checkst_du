@@ -100,7 +100,12 @@ export async function speak(text, { region = 'de', rate = 'normal', tapped = fal
     // nichts zu stoppen
   }
   stopAudio()
-  if (tapped) unlockAudio()
+  if (tapped) {
+    unlockAudio()
+    // Falls es doch die Geraetestimme wird: die startet erst nach dem Laden,
+    // also ausserhalb des Tipps - iOS braucht dafuer vorher eine Freischaltung.
+    if (!speechUnlocked) unlockSpeech()
+  }
   const played = await playAudio(content, { rate }).catch(() => false)
   if (played) return 'audio'
   if (played === null || run !== speechRun) return null // inzwischen etwas anderes angetippt
@@ -115,9 +120,12 @@ export const canSpeak = () => audioSupported() || speechSupported()
  * iOS erlaubt Sprachausgabe erst nach einer Beruehrung. Dieser lautlose
  * Aufruf im Tipp-Ereignis schaltet sie fuer das automatische Vorlesen frei.
  */
+let speechUnlocked = false
+
 export function unlockSpeech() {
   unlockAudio()
   if (!speechSupported()) return
+  speechUnlocked = true
   try {
     const utterance = new SpeechSynthesisUtterance(' ')
     utterance.volume = 0

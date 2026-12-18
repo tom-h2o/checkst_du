@@ -4,20 +4,21 @@ import { ensureSchema } from '../api/_lib/schema.js'
 import { slangFromRow } from '../api/_lib/rows.js'
 import { TABS, dataRange } from '../api/_lib/schema.js'
 import {
-  DEFAULT_VOICE, MAX_CHARS, audioMap, audioPath, cleanText, ensureAudio, forgetListing, synthesize, syncAudio, wordTexts,
+  DEFAULT_VOICE, MAX_CHARS, audioForWord, audioMap, audioPath, cleanText, ensureAudio, forgetListing, synthesize, syncAudio, wordTexts,
 } from '../api/_lib/tts.js'
 
 // Nachbau von Vercel Blob
 function fakeFiles() {
-  const files = new Map()
+  let manifest = new Map()
   return {
-    files,
-    list: vi.fn(async () => new Map(files)),
-    put: vi.fn(async (path, data) => {
-      const url = `https://blob.test/${path}`
-      files.set(path, url)
-      return url
+    get manifest() {
+      return manifest
+    },
+    readManifest: vi.fn(async () => new Map(manifest)),
+    writeManifest: vi.fn(async (m) => {
+      manifest = new Map(m)
     }),
+    put: vi.fn(async (path) => `https://blob.test/${path}`),
   }
 }
 
@@ -63,9 +64,12 @@ describe('Aussprache-Dateien (Server)', () => {
     })
   })
 
-  it('meldet eine nicht freigeschaltete Google-API als 503', async () => {
-    const fetchImpl = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: 'API has not been used' } }) })
-    await expect(synthesize('Digga', { fetchImpl, token: async () => 'tok' })).rejects.toMatchObject({ status: 503, code: 'tts_unavailable' })
+  it('meldet eine nicht freigeschaltete Google-API als 503, andere Fehler nur fuer den Text', async () => {
+    const reply = (status) => async () => ({ ok: false, status, json: async () => ({ error: { message: 'kaputt' } }) })
+    const token = async () => 'tok'
+    await expect(synthesize('Digga', { fetchImpl: reply(403), token })).rejects.toMatchObject({ status: 503, code: 'tts_unavailable' })
+    await expect(synthesize('Digga', { fetchImpl: reply(400), token })).rejects.toMatchObject({ status: 502, code: 'tts_failed' })
+    await expect(synthesize('Digga', { fetchImpl: reply(429), token })).rejects.toMatchObject({ status: 502, code: 'tts_failed' })
   })
 
   it('erzeugt eine Datei nur einmal', async () => {
@@ -91,9 +95,41 @@ describe('Aussprache-Dateien (Server)', () => {
     const map = await audioMap(store, { files })
     expect(Object.keys(map).sort()).toEqual([...expected].sort())
 
-    // zweiter Lauf: nichts mehr zu tun
+    // Index nur einmal geschrieben, keine Liste noetig
+    expect(files.writeManifest).toHaveBeenCalledTimes(1)
+    expect(files.manifest.size).toBe(expected.length)
+
+    // zweiter Lauf (auch auf einer frischen Server-Instanz): nichts mehr zu tun
+    forgetListing()
     expect(await syncAudio(store, { files, synth })).toMatchObject({ created: 0, remaining: 0 })
     expect(synth).toHaveBeenCalledTimes(expected.length)
+    expect(files.writeManifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('macht nach einem abgelehnten Text mit den uebrigen weiter', async () => {
+    const store = createMockStore({ tabs: [] })
+    await ensureSchema(store)
+    const files = fakeFiles()
+    let calls = 0
+    const synth = async () => {
+      if (calls++ === 0) throw Object.assign(new Error('abgelehnt'), { code: 'tts_failed' })
+      return Buffer.from('mp3')
+    }
+    const result = await syncAudio(store, { files, synth, parallel: 1 })
+    expect(result.failed).toBe(1)
+    expect(result.remaining).toBe(1)
+    expect(result.created).toBeGreaterThan(50)
+  })
+
+  it('erzeugt nach dem Annehmen genau die Dateien des neuen Worts', async () => {
+    const store = createMockStore({ tabs: [] })
+    await ensureSchema(store)
+    const [word] = await wordsOf(store)
+    const files = fakeFiles()
+    const synth = vi.fn(async () => Buffer.from('mp3'))
+    expect(await audioForWord(store, word.id, { files, synth })).toBe(wordTexts([word]).length)
+    expect(synth.mock.calls.map((c) => c[0])).toEqual(wordTexts([word]))
+    expect(await audioForWord(store, 'gibt-es-nicht', { files, synth })).toBe(0)
   })
 
   it('hoert auf, wenn die Zeit um ist, und macht beim naechsten Mal weiter', async () => {

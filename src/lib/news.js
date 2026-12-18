@@ -4,8 +4,8 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
-    id: '2026-12-19-aussprache',
-    date: '2026-12-19',
+    id: '2026-12-18-aussprache',
+    date: '2026-12-18',
     title: 'Neue Stimme, auch bei stummem iPhone',
     items: [
       'Die Aussprache kommt jetzt als Audio-Datei mit einer natürlicheren Google-Stimme – und ist auch zu hören, wenn das iPhone stumm geschaltet ist.',

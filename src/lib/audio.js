@@ -191,8 +191,9 @@ export function unlockAudio() {
     p.src = silence
     const started = p.play()
     unlocked = true
-    started?.catch?.(() => {
-      unlocked = false
+    started?.catch?.((err) => {
+      // AbortError: gleich danach kam die eigentliche Datei - freigeschaltet ist es trotzdem.
+      if (err?.name !== 'AbortError') unlocked = false
     })
   } catch {
     // ohne Freischaltung bleibt nur die Geraetestimme
@@ -223,15 +224,28 @@ export async function playAudio(text, { rate = 'normal' } = {}) {
   const source = (await cachedSource(url)) ?? (online() ? url : null)
   if (mine !== run) return null
   if (!source) return false
-  try {
+  const attempt = async (src) => {
     const p = getPlayer()
     p.pause()
-    p.src = source
+    p.src = src
     p.defaultPlaybackRate = p.playbackRate = PLAYBACK[rate] ?? 1
     if ('preservesPitch' in p) p.preservesPitch = true
     await p.play()
+  }
+  try {
+    await attempt(source)
     return true
   } catch (err) {
+    if (mine !== run) return null
+    // Spielt die Kopie aus dem Cache nicht (blob:-URL), direkt aus dem Netz versuchen.
+    if (source !== url && online()) {
+      try {
+        await attempt(url)
+        return true
+      } catch {
+        // dann die Geraetestimme
+      }
+    }
     console.warn('Audio-Wiedergabe fehlgeschlagen:', err)
     return mine === run ? false : null
   }

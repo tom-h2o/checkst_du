@@ -68,45 +68,62 @@ export async function synthesize(text, { name = voice(), fetchImpl = fetch, toke
   const json = await res.json().catch(() => ({}))
   if (!res.ok || !json.audioContent) {
     const message = json.error?.message || `HTTP ${res.status}`
-    // 403: API nicht aktiviert oder keine Abrechnung - die App nimmt dann die Geraetestimme.
-    throw new HttpError(503, 'tts_unavailable', `Google-Sprachausgabe nicht verfuegbar: ${message}`)
+    // 401/403: API nicht aktiviert, keine Abrechnung oder keine Berechtigung -
+    // gilt fuer alle Texte, die App nimmt dann die Geraetestimme.
+    if (res.status === 401 || res.status === 403) {
+      throw new HttpError(503, 'tts_unavailable', `Google-Sprachausgabe nicht verfuegbar: ${message}`)
+    }
+    // Alles andere (ein Text, den Google ablehnt, kurz ueberlastet, ...) betrifft nur diesen Versuch.
+    throw new HttpError(502, 'tts_failed', `Google-Sprachausgabe fehlgeschlagen: ${message}`)
   }
   return Buffer.from(json.audioContent, 'base64')
 }
 
+// Welche Dateien es gibt, steht in einer Index-Datei (Pfad -> URL). Vercel
+// Blob zaehlt list() und put() als "Advanced Operations" (Hobby: 2000 im
+// Monat); den Index lesen kostet dagegen nur eine einfache Operation.
+const MANIFEST = `${PREFIX}index.json`
+
 /** Zugriff auf Vercel Blob; in Tests ersetzbar. */
 export async function blobStore() {
-  const { list, put } = await import('@vercel/blob')
+  const { head, put, BlobNotFoundError } = await import('@vercel/blob')
+  const options = (contentType, maxAge) => ({
+    access: 'public',
+    contentType,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    cacheControlMaxAge: maxAge,
+  })
   return {
-    async list(prefix) {
-      const files = new Map()
-      let cursor
-      do {
-        const page = await list({ prefix, cursor, limit: 1000 })
-        for (const b of page.blobs) files.set(b.pathname, b.url)
-        cursor = page.hasMore ? page.cursor : undefined
-      } while (cursor)
-      return files
+    async readManifest() {
+      let meta
+      try {
+        meta = await head(MANIFEST)
+      } catch (err) {
+        if (err instanceof BlobNotFoundError) return new Map()
+        throw err
+      }
+      // Am Zwischenspeicher vorbei, sonst fehlen frisch erzeugte Dateien.
+      const res = await fetch(`${meta.url}?t=${Date.now()}`)
+      if (!res.ok) throw new Error(`Index nicht lesbar (${res.status})`)
+      return new Map(Object.entries((await res.json()).files || {}))
+    },
+    async writeManifest(files) {
+      await put(MANIFEST, JSON.stringify({ files: Object.fromEntries(files) }), options('application/json', 60))
     },
     async put(path, data) {
-      const blob = await put(path, data, {
-        access: 'public',
-        contentType: 'audio/mpeg',
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        cacheControlMaxAge: 365 * 24 * 3600, // gleicher Name = gleicher Inhalt
-      })
-      return blob.url
+      // Gleicher Name = gleicher Inhalt: darf lange zwischengespeichert werden.
+      return (await put(path, data, options('audio/mpeg', 365 * 24 * 3600))).url
     },
   }
 }
 
-// Liste der vorhandenen Dateien, kurz zwischengespeichert (je Server-Instanz).
+// Index, kurz zwischengespeichert (je Server-Instanz).
 let listed = null
 const LIST_TTL = 60_000
 
 async function existing(files, now = Date.now()) {
-  if (!listed || now - listed.at > LIST_TTL) listed = { at: now, files: await files.list(PREFIX) }
+  if (!listed || now - listed.at > LIST_TTL) listed = { at: now, files: await files.readManifest() }
   return listed.files
 }
 
@@ -114,14 +131,27 @@ export const forgetListing = () => {
   listed = null
 }
 
+/** Neue Dateien in den Index schreiben (frisch gelesen, damit nichts verloren geht). */
+async function addToManifest(files, added) {
+  if (!added.size) return
+  const current = await files.readManifest()
+  for (const [path, url] of added) current.set(path, url)
+  await files.writeManifest(current)
+  listed = { at: Date.now(), files: current }
+}
+
+async function create(text, files, synth) {
+  const path = audioPath(text)
+  return [path, await files.put(path, await synth(text))]
+}
+
 /** URL der Datei zum Text; erzeugt sie, falls es sie noch nicht gibt. */
 export async function ensureAudio(text, { files, synth = synthesize } = {}) {
   files ??= await blobStore()
-  const path = audioPath(text)
-  const known = (await existing(files)).get(path)
+  const known = (await existing(files)).get(audioPath(text))
   if (known) return known
-  const url = await files.put(path, await synth(text))
-  listed?.files.set(path, url)
+  const [path, url] = await create(text, files, synth)
+  await addToManifest(files, new Map([[path, url]]))
   return url
 }
 
@@ -142,16 +172,27 @@ export async function audioMap(store, { files } = {}) {
   return map
 }
 
+/** Dateien fuer ein einzelnes Wort (Wort + Beispielsatz), z. B. gleich nach dem Annehmen. */
+export async function audioForWord(store, wordId, { files, synth = synthesize } = {}) {
+  files ??= await blobStore()
+  const word = (await readWords(store)).find((w) => w.id === wordId)
+  if (!word) return 0
+  const texts = wordTexts([word])
+  for (const text of texts) await ensureAudio(text, { files, synth })
+  return texts.length
+}
+
 /**
  * Erzeugt fehlende Dateien fuer alle Woerter, bis die Zeit um ist.
  * Fehler bei einzelnen Texten brechen nicht ab; die Zusammenfassung zaehlt sie.
+ * Der Index wird am Ende einmal geschrieben (spart Blob-Operationen).
  */
 export async function syncAudio(store, { files, synth = synthesize, budgetMs = 40_000, parallel = 4, now = Date.now } = {}) {
   files ??= await blobStore()
   const start = now()
   const have = await existing(files)
   const missing = wordTexts(await readWords(store)).filter((t) => !have.has(audioPath(t)))
-  let created = 0
+  const added = new Map()
   let failed = 0
   let lastError = ''
   let next = 0
@@ -159,8 +200,8 @@ export async function syncAudio(store, { files, synth = synthesize, budgetMs = 4
     while (next < missing.length && now() - start < budgetMs) {
       const text = missing[next++]
       try {
-        await ensureAudio(text, { files, synth })
-        created++
+        const [path, url] = await create(text, files, synth)
+        added.set(path, url)
       } catch (err) {
         failed++
         lastError = String(err.message || err)
@@ -170,5 +211,6 @@ export async function syncAudio(store, { files, synth = synthesize, budgetMs = 4
     }
   }
   await Promise.all(Array.from({ length: parallel }, worker))
-  return { created, failed, remaining: missing.length - created, ...(lastError ? { error: lastError } : {}) }
+  await addToManifest(files, added)
+  return { created: added.size, failed, remaining: missing.length - added.size, ...(lastError ? { error: lastError } : {}) }
 }
