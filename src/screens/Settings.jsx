@@ -1,5 +1,6 @@
 import { NewsList } from '../components/WhatsNew.jsx'
-import { useEffect, useState } from 'react'
+import Feedback from '../components/Feedback.jsx'
+import { useEffect, useRef, useState } from 'react'
 import { clearLocalCache, logout, refresh, updateSettings, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import {
@@ -198,7 +199,12 @@ function Reminder() {
   )
 }
 
-export default function Settings() {
+export default function Settings({ focus }) {
+  const feedbackRef = useRef(null)
+  // Vom Hinweis auf der Startseite: direkt zum Feedback springen.
+  useEffect(() => {
+    if (focus === 'feedback') feedbackRef.current?.scrollIntoView({ block: 'start' })
+  }, [focus])
   const [showNews, setShowNews] = useState(false)
   const settings = useStore((s) => s.settings)
   const sync = useStore((s) => s.sync)
@@ -299,6 +305,15 @@ export default function Settings() {
           options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Hell' }, { value: 'dark', label: 'Dunkel' }]}
         />
       </Section>
+
+      <div ref={feedbackRef} className="scroll-mt-4">
+        <Section
+          title="Feedback"
+          hint={me.owner ? 'Verbesserungsvorschläge und Fehler aller Mitspieler. Du kannst sie abhaken und beantworten.' : 'Verbesserungsvorschlag oder Fehler? Schreib es hier – alle sehen die Meldungen.'}
+        >
+          <Feedback />
+        </Section>
+      </div>
 
       <Section title="Was ist neu" hint="Die letzten Änderungen an der App.">
         {showNews ? <NewsList /> : (

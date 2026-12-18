@@ -4,6 +4,16 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-18-feedback',
+    date: '2026-12-18',
+    title: 'Feedback',
+    items: [
+      'In den Einstellungen gibt es jetzt „Feedback“: Verbesserungsvorschläge und Fehler direkt in der App melden.',
+      'Alle sehen alle Meldungen. Mit „Ich auch“ zeigst du, dass dich etwas auch betrifft.',
+      'Bekommt deine Meldung eine Antwort oder wird sie abgehakt, steht ein Hinweis auf der Startseite.',
+    ],
+  },
+  {
     id: '2026-12-18-design',
     date: '2026-12-18',
     title: 'Aufgeräumter Start, Milchglas',

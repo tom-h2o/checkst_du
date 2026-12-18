@@ -40,6 +40,12 @@ export default function App() {
   useTheme()
   const auth = useStore((s) => s.auth)
   const [tab, setTab] = useState('home')
+  // Ziel innerhalb eines Tabs, z. B. der Feedback-Abschnitt in den Einstellungen
+  const [focus, setFocus] = useState(null)
+  const navigate = (name, target = null) => {
+    setTab(name)
+    setFocus(target)
+  }
   // Neuigkeiten seit dem letzten Update - einmal zeigen, wenn die App bereit ist.
   const [news, setNews] = useState(() => unseenNews())
   const closeNews = () => {
@@ -91,9 +97,9 @@ export default function App() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
             >
-              {tab === 'home' && <Home onStart={start} onNavigate={setTab} />}
+              {tab === 'home' && <Home onStart={start} onNavigate={navigate} />}
               {tab === 'stats' && <Stats onStart={start} />}
-              {tab === 'settings' && <Settings />}
+              {tab === 'settings' && <Settings focus={focus} />}
             </motion.div>
           </AnimatePresence>
         </main>
@@ -104,7 +110,7 @@ export default function App() {
               <button
                 key={t.name}
                 type="button"
-                onClick={() => setTab(t.name)}
+                onClick={() => navigate(t.name)}
                 aria-current={tab === t.name ? 'page' : undefined}
                 className={`flex flex-col items-center gap-0.5 rounded-full py-1.5 text-xs font-medium transition-colors ${tab === t.name ? 'bg-accent-soft text-accent' : 'text-ink-2'}`}
               >
