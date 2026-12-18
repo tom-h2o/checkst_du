@@ -3,7 +3,7 @@ import { addDays, diffDays, lastDays } from '../src/lib/dates.js'
 import { QUALITY, schedule } from '../src/lib/sm2.js'
 import { alternatives, gradeLocal, gradeOffline, normalize } from '../src/lib/grade.js'
 import {
-  MODE, applyAnswer, buildVocabQueue, cardKey, distractors, drawOrder, makeCloze, modeFor,
+  MODE, applyAnswer, buildProblemQueue, buildVocabQueue, cardKey, isProblem, distractors, drawOrder, makeCloze, modeFor,
 } from '../src/lib/session.js'
 import { streak, summarize } from '../src/lib/stats.js'
 import { mergeRemote, migrateData } from '../src/lib/store.js'
@@ -120,6 +120,71 @@ describe('Kartenauswahl', () => {
     expect(buildVocabQueue({ ...base, progress, sessionSize: 2 }).items).toHaveLength(2)
     expect(buildVocabQueue({ ...base, progress, newPerDay: 0 }).items).toHaveLength(1)
     expect(buildVocabQueue({ ...base, progress, newPerDay: 0, ignoreNewLimit: true }).items.length).toBeGreaterThan(1)
+  })
+
+  describe('Reihenfolge neuer Karten', () => {
+    const topics = ['Anrede', 'Bewertung', 'Gefühl', 'Alltag']
+    const many = Array.from({ length: 40 }, (_, i) => word(i + 1, `w${String(i + 1).padStart(2, '0')}`, `m${i + 1}`, '', topics[i % 4]))
+    const order = (opts) =>
+      buildVocabQueue({ ...base, vocab: many, progress: {}, newPerDay: 40, sessionSize: 40, ...opts }).items.map((i) => i.id)
+    const sheetOrder = many.map((w) => w.id)
+
+    it('folgt nicht der Reihenfolge des Sheets', () => {
+      expect(order({ seed: 'Anna' })).not.toEqual(sheetOrder)
+      expect([...order({ seed: 'Anna' })].sort()).toEqual([...sheetOrder].sort())
+    })
+
+    it('bleibt am selben Tag gleich und unterscheidet sich je Person und Tag', () => {
+      expect(order({ seed: 'Anna' })).toEqual(order({ seed: 'Anna' }))
+      expect(order({ seed: 'Anna' })).not.toEqual(order({ seed: 'Olli' }))
+      expect(order({ seed: 'Anna' })).not.toEqual(order({ seed: 'Anna', today: '2026-11-16' }))
+    })
+
+    it('bringt kein Thema zweimal direkt hintereinander', () => {
+      for (const seed of ['Anna', 'Olli', 'Tom']) {
+        const ids = order({ seed })
+        const topic = (id) => many.find((w) => w.id === id).topic
+        for (let i = 1; i < ids.length; i++) expect(topic(ids[i])).not.toBe(topic(ids[i - 1]))
+      }
+    })
+
+    it('zeigt Gegenrichtungen schon erkannter Woerter vor ganz neuen Woertern', () => {
+      const progress = asProgress(entry(30, 'ES-EN', { due: '2026-11-20' }), entry(7, 'ES-EN', { due: '2026-11-20' }))
+      const q = buildVocabQueue({ ...base, vocab: many, progress, newPerDay: 3, sessionSize: 3, seed: 'Anna' })
+      expect(q.items.slice(0, 2).map((i) => cardKey(i.id, i.dir)).sort()).toEqual(['30|EN-ES', '7|EN-ES'])
+      expect(q.items[2]).toMatchObject({ dir: 'ES-EN', isNew: true })
+    })
+  })
+
+  describe('Problemwoerter', () => {
+    it('gilt ab drei Fehlern, bis die Karte dreimal in Folge gewusst wurde', () => {
+      expect(isProblem(entry(1, 'ES-EN', { errors: 2, reps: 0 }))).toBe(false)
+      expect(isProblem(entry(1, 'ES-EN', { errors: 3, reps: 0 }))).toBe(true)
+      expect(isProblem(entry(1, 'ES-EN', { errors: 5, reps: 2 }))).toBe(true)
+      expect(isProblem(entry(1, 'ES-EN', { errors: 5, reps: 3 }))).toBe(false)
+      expect(isProblem(null)).toBe(false)
+    })
+
+    it('ueben: nur Problemkarten, auch nicht faellige, meiste Fehler zuerst', () => {
+      const progress = asProgress(
+        entry(1, 'ES-EN', { errors: 3, reps: 1, due: '2026-12-01' }),
+        entry(2, 'EN-ES', { errors: 6, reps: 0, due: '2026-12-01' }),
+        entry(3, 'ES-EN', { errors: 4, reps: 3 }),
+        entry(4, 'ES-EN', { errors: 1, reps: 0 }),
+      )
+      const q = buildProblemQueue({ vocab: VOCAB, progress, dirs: DIRS, sessionSize: 20, rng: () => 0.5 })
+      expect(q.items.map((i) => cardKey(i.id, i.dir))).toEqual(['2|EN-ES', '1|ES-EN'])
+      expect(q.total).toBe(2)
+      expect(q.items[0]).toMatchObject({ recognize: false, isNew: false })
+      expect(buildProblemQueue({ vocab: VOCAB, progress, dirs: DIRS, sessionSize: 1 }).items).toHaveLength(1)
+    })
+
+    it('zaehlt Problemkarten in der Statistik und laesst geklaerte weg', () => {
+      const progress = asProgress(entry(1, 'ES-EN', { errors: 3, reps: 0 }), entry(2, 'ES-EN', { errors: 4, reps: 3 }))
+      const s = summarize({ vocab: VOCAB, progress, days: {}, today: TODAY, dirs: DIRS })
+      expect(s.problemCards).toBe(1)
+      expect(s.problems.map((p) => p.entry.id)).toEqual(['1'])
+    })
   })
 
   it('stellt die beiden Richtungen eines Worts nicht direkt hintereinander', () => {

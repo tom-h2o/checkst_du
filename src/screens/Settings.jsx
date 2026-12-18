@@ -1,3 +1,4 @@
+import { NewsList } from '../components/WhatsNew.jsx'
 import { useEffect, useState } from 'react'
 import { clearLocalCache, logout, refresh, updateSettings, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
@@ -198,6 +199,7 @@ function Reminder() {
 }
 
 export default function Settings() {
+  const [showNews, setShowNews] = useState(false)
   const settings = useStore((s) => s.settings)
   const sync = useStore((s) => s.sync)
   const data = useStore((s) => s.data)
@@ -296,6 +298,12 @@ export default function Settings() {
           onChange={(theme) => updateSettings({ theme })}
           options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Hell' }, { value: 'dark', label: 'Dunkel' }]}
         />
+      </Section>
+
+      <Section title="Was ist neu" hint="Die letzten Änderungen an der App.">
+        {showNews ? <NewsList /> : (
+          <Button variant="secondary" className="w-full" onClick={() => setShowNews(true)}>Änderungen anzeigen</Button>
+        )}
       </Section>
 
       {/* Die Erinnerung haengt am Lernstand des Besitzers. */}

@@ -8,7 +8,9 @@
 // Ablauf einer Runde:
 //   Auswahl    Jeder kann ein Wort ziehen und festlegen (eins je Runde).
 //   Countdown  Das erste "Untergebracht" (erst ab Meeting-Beginn moeglich)
-//              sperrt das Ziehen und startet RULES.tipMinutes.
+//              sperrt das Ziehen und Neuziehen und startet RULES.tipMinutes.
+//              Wer schon gezogen hat, darf sich bis zum Schluss noch auf
+//              eins seiner drei Woerter festlegen.
 //   Schluss    nach dem Countdown, spaetestens zum Wochenschluss - oder
 //              sofort, wenn alle Mitspieler abgehakt und getippt haben. Wer
 //              dann nicht abgehakt hat, hat "nicht geschafft". Erst jetzt
@@ -48,6 +50,7 @@ export const STATUS = {
 }
 
 const FEED_ROUNDS = 8
+const VOIDED = ' neu gestartet'
 const FILTER_KEY = 'meeting_filter'
 const TIME_KEY = 'meeting_termin'
 const TRIAL_KEY = 'proberunde' // ID der zuletzt gestarteten Proberunde
@@ -70,8 +73,12 @@ export const challengeFromRow = (r, i) => ({
   done: str(r[7]),
   options: str(r[8]).split(',').map(str).filter(Boolean),
   redraws: Number(r[9]) || 0,
+  // Erst seit Dezember 2026 gefuehrt; aeltere Zeilen haben hier nichts
+  // (dort steht der Zeitpunkt des Festlegens in "Gestartet").
+  chosen: str(r[10]),
+  redrawn: str(r[11]),
 })
-const challengeToRow = (c) => [c.id, c.round, c.player, c.wordId, c.word, c.status, c.started, c.done, c.options.join(','), c.redraws]
+const challengeToRow = (c) => [c.id, c.round, c.player, c.wordId, c.word, c.status, c.started, c.done, c.options.join(','), c.redraws, c.chosen ?? '', c.redrawn ?? '']
 
 export const tipFromRow = (r, i) => ({
   row: i + 2,
@@ -99,7 +106,7 @@ function latestTips(tips) {
  */
 export async function loadGame(store, { words = false } = {}) {
   const ranges = [
-    { tab: TABS.challenges.title, range: 'A1:J' },
+    { tab: TABS.challenges.title, range: 'A1:L' },
     { tab: TABS.tipps.title, range: 'A1:F' },
     { tab: TABS.einstellungen.title, range: 'A2:B' },
     { tab: TABS.nutzer.title, range: 'A2:B' },
@@ -112,6 +119,9 @@ export async function loadGame(store, { words = false } = {}) {
     data = await store.read(ranges)
   }
   const [challenges, tips, settingRows, users, rounds, vocab = []] = data
+  // Neuere Spalten (z. B. "Festgelegt") in der Kopfzeile ergaenzen; die Daten bleiben.
+  const header = TABS.challenges.header
+  if (str(challenges[0]?.[header.length - 1]) !== header.at(-1)) await store.write([{ tab: TABS.challenges.title, row: 1, values: [header] }])
   const settings = settingsFromRows(settingRows)
   const json = (key) => {
     try {
@@ -120,9 +130,15 @@ export async function loadGame(store, { words = false } = {}) {
       return null
     }
   }
+  const allChallenges = challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player)
+  const allTips = latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player))
+  // Verworfene Zeilen ("<Runde> neu gestartet") zaehlen nicht, stehen aber im Rundenprotokoll.
+  const voidedOf = (row) => ({ ...row, round: row.round.slice(0, -VOIDED.length) })
+  const isVoided = (row) => row.round.endsWith(VOIDED) && isRoundId(row.round.slice(0, -VOIDED.length))
   return {
-    challenges: challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player && isRoundId(c.round)),
-    tips: latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player && isRoundId(t.round))),
+    challenges: allChallenges.filter((c) => isRoundId(c.round)),
+    tips: allTips.filter((t) => isRoundId(t.round)),
+    voided: { challenges: allChallenges.filter(isVoided).map(voidedOf), tips: allTips.filter(isVoided).map(voidedOf) },
     players: usersFromRows(users).map((u) => u.name),
     settings,
     filter: cleanMeetingFilter(json(FILTER_KEY)),
@@ -148,8 +164,9 @@ function forcedFrom(value) {
  * ist nichts mehr offen. Gibt den Zeitpunkt des letzten Zugs zurueck, sonst null.
  * Ab zwei Mitspielern - allein gaebe es niemanden, auf dessen Tipp zu warten waere.
  */
-function allDoneAt(parts, tips) {
-  if (parts.length < 2 || parts.some((c) => c.status === STATUS.open)) return null
+function allDoneAt(parts, tips, pending = false) {
+  // Hat noch jemand gezogen, aber nicht festgelegt, kann er noch einsteigen.
+  if (pending || parts.length < 2 || parts.some((c) => c.status === STATUS.open)) return null
   let last = 0
   for (const c of parts) {
     last = Math.max(last, ms(c.done) || 0)
@@ -174,17 +191,19 @@ function roundInfo(window, challenges, tips, now, forced) {
   if (countdown) limits.push(firstSaid + RULES.tipMinutes * MINUTE)
   if (forced != null) limits.push(forced)
   const deadline = Math.min(...limits)
-  const done = allDoneAt(parts, tips)
+  const pending = challenges.some((c) => c.round === window.id && c.status === STATUS.drawn)
+  const done = allDoneAt(parts, tips, pending)
   const closedAt = done != null ? Math.min(done, deadline) : now.getTime() >= deadline ? deadline : null
-  return { ...window, parts, firstSaid, countdown, deadline, closedAt, phase: closedAt != null ? 'closed' : firstSaid != null ? 'countdown' : 'pick' }
+  const firstBy = firstSaid == null ? null : parts.find((c) => c.status === STATUS.said && ms(c.done) === firstSaid)?.player ?? null
+  return { ...window, parts, pending, firstSaid, firstBy, countdown, deadline, closedAt, phase: closedAt != null ? 'closed' : firstSaid != null ? 'countdown' : 'pick' }
 }
 
 /**
  * Rechnet den Stand zum Zeitpunkt `now` aus: die laufende Runde, alle Runden
  * mit Challenges, und raeumt Liegengebliebenes auf (expired: true) - eine
- * Auswahl ohne Wort bleibt reserviert, bis das Ziehen gesperrt ist (erstes
- * "Untergebracht" oder Schluss); ein Wort ohne Abhaken gilt zum Schluss als
- * nicht geschafft.
+ * Auswahl ohne Wort bleibt reserviert, bis die Runde schliesst (auch nach dem
+ * ersten "Untergebracht" darf man sich noch festlegen); ein Wort ohne
+ * Abhaken gilt zum Schluss als nicht geschafft.
  */
 export function evaluate(state, now = new Date()) {
   const weekly = roundAt(now, state.meeting)
@@ -196,17 +215,17 @@ export function evaluate(state, now = new Date()) {
     }
     return rounds.get(id)
   }
+  // Neu gestartete Runden ohne neue Zuege kennt sonst nur das Protokoll.
+  for (const c of state.voided?.challenges ?? []) info(c.round)
   // Eine laufende Proberunde geht vor; ist sie zu Ende, gilt wieder die Wochenrunde.
   const trial = state.trial ? info(state.trial) : null
   const current = trial && trial.closedAt == null ? trial : info(weekly.id)
   const challenges = state.challenges.map((c) => {
     const round = info(c.round)
     if (c.status === STATUS.drawn) {
-      // Keine Frist: Die Auswahl gilt, bis das Ziehen fuer alle gesperrt ist.
-      const limits = [round.firstSaid, round.closedAt].filter((t) => t != null)
-      if (limits.length === 0) return c
-      const end = Math.min(...limits)
-      return end > now.getTime() ? c : { ...c, status: STATUS.cancelled, done: stamp(new Date(end)), expired: true }
+      // Keine Frist: Die Auswahl gilt, bis die Runde schliesst.
+      if (round.closedAt == null || round.closedAt > now.getTime()) return c
+      return { ...c, status: STATUS.cancelled, done: stamp(new Date(round.closedAt)), expired: true }
     }
     if (c.status === STATUS.open && round.closedAt != null) {
       return { ...c, status: STATUS.missed, done: stamp(new Date(round.closedAt)), expired: true }
@@ -276,7 +295,7 @@ export function gameView(ev, me) {
         .map((c) => {
           const tip = tips.find((t) => t.challengeId === c.id && t.player === me)
           // Schliesst mein (erster) Tipp hier die Runde? Dann laesst er sich nicht mehr aendern.
-          const closing = !tip && allDoneAt(current.parts, [...tips, { challengeId: c.id, player: me, time: stamp(ev.now) }]) != null
+          const closing = !tip && allDoneAt(current.parts, [...tips, { challengeId: c.id, player: me, time: stamp(ev.now) }], current.pending) != null
           return {
             id: c.id,
             player: c.player,
@@ -321,6 +340,10 @@ export function gameView(ev, me) {
       meetingAt: iso(current.meetingAt),
       // Bis wann die Runde im Countdown noch laeuft
       tipUntil: current.phase === 'countdown' && current.countdown ? iso(current.deadline) : null,
+      // Wer zuerst untergebracht hat (sperrt das Ziehen) - fuer die Hinweise
+      firstSaid: open && current.firstSaid != null ? { name: current.firstBy, at: iso(current.firstSaid) } : null,
+      // Bis wann sich festlegen kann, wer schon gezogen hat
+      chooseUntil: open ? iso(current.deadline) : null,
       // "Untergebracht" geht erst ab Meeting-Beginn
       canSay: ev.now >= current.meetingAt,
       // Wer in dieser Runde ein Wort hat (ohne das Wort) und ob schon abgehakt ist
@@ -331,6 +354,8 @@ export function gameView(ev, me) {
       ? {
           options: draw.options,
           redrawsLeft: Math.max(0, RULES.redraws - draw.redraws),
+          // Nach dem ersten "Untergebracht": nur noch festlegen, nicht mehr neu ziehen
+          locked: current.phase === 'countdown',
         }
       : null,
     canDraw: current.phase === 'pick' && !mine && !draw,
@@ -425,10 +450,12 @@ function requireDraw(ev, me) {
 export async function redrawWords(store, me, now = new Date(), rng = Math.random) {
   const ev = evaluate(await loadGame(store, { words: true }), now)
   const draw = requireDraw(ev, me)
+  if (ev.current.phase !== 'pick') {
+    throw new HttpError(409, 'redraw_locked', 'Neu ziehen geht nicht mehr – das erste Wort ist schon untergebracht. Such dir eins der drei Wörter aus.')
+  }
   if (draw.redraws >= RULES.redraws) throw new HttpError(409, 'no_redraw', 'Du hast schon neu gezogen. Such dir eins der drei Wörter aus.')
   const options = drawMeeting(drawPool(ev, me), teamHistory(ev), draw.options, rng)
-  // Die Frist fuer die Auswahl beginnt neu.
-  await saveChallenge(store, { ...draw, options, redraws: draw.redraws + 1, started: stamp(now) })
+  await saveChallenge(store, { ...draw, options, redraws: draw.redraws + 1, redrawn: stamp(now) })
 }
 
 /** Ein Wort aus der eigenen Auswahl festlegen; danach laesst es sich nicht mehr wechseln. */
@@ -441,7 +468,8 @@ export async function chooseWord(store, me, wordId, now = new Date()) {
   if (ev.current.parts.some((c) => c.wordId === word.id)) {
     throw new HttpError(409, 'taken', 'Dieses Wort hat sich gerade jemand anderes geschnappt. Nimm ein anderes.')
   }
-  await saveChallenge(store, { ...draw, wordId: word.id, word: word.term, status: STATUS.open, started: stamp(now) })
+  // "Gestartet" bleibt der Zeitpunkt des Ziehens; das Festlegen steht in "Festgelegt".
+  await saveChallenge(store, { ...draw, wordId: word.id, word: word.term, status: STATUS.open, chosen: stamp(now) })
 }
 
 /** Auswahl zurueckgeben, ohne ein Wort zu nehmen (nur noch fuer aeltere App-Versionen). */
@@ -514,7 +542,7 @@ export async function closeRound(store, now = new Date()) {
 }
 
 /** Kennzeichen verworfener Zeilen: Sie bleiben im Sheet stehen, die App liest sie nicht mehr. */
-const voided = (id) => `${id} neu gestartet`
+const voided = (id) => `${id}${VOIDED}`
 
 /**
  * Nur fuer den Besitzer: die Wochenrunde neu starten - auch eine schon
@@ -553,6 +581,94 @@ export async function endTrial(store, now = new Date()) {
   const ev = evaluate(await loadGame(store), now)
   if (!ev.current.trial) throw new HttpError(409, 'no_trial', 'Gerade läuft keine Proberunde.')
   await forceClose(store, ev, ev.current.id, now)
+}
+
+/**
+ * Nur fuer den Besitzer: Zeitprotokoll aller Runden, neueste zuerst - wer wann
+ * gezogen, neu gezogen, sich festgelegt, abgehakt und getippt hat. Ohne
+ * Woerter; ob ein Tipp richtig war, erst nach der Aufloesung. Zeilen einer
+ * neu gestarteten Runde erscheinen als verworfen. Aeltere Zeilen kennen den
+ * Zeitpunkt des Festlegens nur aus "Gestartet" und den des Neuziehens nicht.
+ */
+export function roundProtocol(ev) {
+  ev = { ...ev, voided: ev.voided ?? { challenges: [], tips: [] } }
+  const ids = new Set([...ev.challenges, ...ev.voided.challenges].map((c) => c.round))
+  if (ev.current.parts.length > 0 || ev.challenges.some((c) => c.round === ev.current.id)) ids.add(ev.current.id)
+  const at = (value) => (Number.isFinite(ms(value)) ? iso(ms(value)) : null)
+
+  const challengeEvents = (c, round, voidedRow) => {
+    const list = []
+    const add = (time, kind, extra = {}) => {
+      const t = at(time)
+      if (t) list.push({ at: t, player: c.player, kind, ...(voidedRow ? { voided: true } : {}), ...extra })
+    }
+    const legacy = !c.chosen && Boolean(c.wordId)
+    // Aeltere Zeilen: "Gestartet" ist der Zeitpunkt des Festlegens, das Ziehen ist nicht erfasst.
+    if (legacy) add(c.started, 'chosen', { drawUnknown: true, redraws: c.redraws })
+    else add(c.started, 'drawn')
+    if (c.redrawn) add(c.redrawn, 'redrawn')
+    else if (c.redraws > 0 && !legacy) add(c.started, 'redrawn', { timeUnknown: true })
+    if (c.chosen) add(c.chosen, 'chosen')
+    if (c.status === STATUS.said) add(c.done, 'said')
+    else if (c.status === STATUS.missed) add(c.done, ms(c.done) === round.closedAt ? 'missed_auto' : 'missed')
+    else if (c.status === STATUS.cancelled && c.options.length > 0) {
+      const lapsed = [round.closedAt, round.firstSaid].includes(ms(c.done))
+      add(c.done, lapsed ? 'lapsed' : 'returned')
+    }
+    return list
+  }
+
+  return [...ids]
+    .map((id) => ev.rounds.get(id))
+    .filter(Boolean)
+    .sort((a, b) => b.end - a.end)
+    .map((round) => {
+      const closed = round.closedAt != null
+      const mine = ev.challenges.filter((c) => c.round === round.id)
+      const events = [
+        ...mine.flatMap((c) => challengeEvents(c, round, false)),
+        ...ev.voided.challenges.filter((c) => c.round === round.id).flatMap((c) => challengeEvents(c, round, true)),
+      ]
+      const tipEvents = (tips, voidedRow) =>
+        tips
+          .filter((t) => t.round === round.id)
+          .map((t) => {
+            const target = [...mine, ...ev.voided.challenges].find((c) => c.id === t.challengeId)
+            return {
+              at: at(t.time),
+              player: t.player,
+              kind: 'tip',
+              target: target?.player ?? '?',
+              ...(closed && !voidedRow && target ? { correct: t.wordId === target.wordId } : {}),
+              ...(voidedRow ? { voided: true } : {}),
+            }
+          })
+          .filter((e) => e.at)
+      events.push(...tipEvents(ev.tips, false), ...tipEvents(ev.voided.tips, true))
+      if (!round.trial && round.meetingAt) events.push({ at: iso(round.meetingAt), kind: 'meeting' })
+      if (round.firstSaid != null) events.push({ at: iso(round.firstSaid), kind: 'first_said', player: round.firstBy, countdown: round.countdown })
+      if (closed) events.push({ at: iso(round.closedAt), kind: 'closed', reason: closeReason(round, ev) })
+      events.sort((a, b) => ms(a.at) - ms(b.at) || (a.kind === 'closed') - (b.kind === 'closed'))
+      return {
+        id: round.id,
+        trial: Boolean(round.trial),
+        start: iso(round.start),
+        end: iso(round.end),
+        phase: round.phase,
+        restarted: ev.voided.challenges.some((c) => c.round === round.id),
+        players: round.parts.map((c) => ({ name: c.player, status: closed ? c.status : c.status === STATUS.open ? 'offen' : 'abgehakt' })),
+        events,
+      }
+    })
+}
+
+/** Warum eine Runde geschlossen wurde. */
+function closeReason(round, ev) {
+  const forced = ev.forced.get(round.id)
+  if (forced != null && forced === round.closedAt) return round.trial ? 'trial_ended' : 'owner'
+  if (round.countdown && round.closedAt === round.firstSaid + RULES.tipMinutes * MINUTE) return 'countdown'
+  if (round.closedAt === round.end.getTime()) return round.trial ? 'trial_timeout' : 'week_end'
+  return 'all_done'
 }
 
 const ROUND_STATUS = { pick: 'Auswahl', countdown: 'Countdown', closed: 'geschlossen' }

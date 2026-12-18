@@ -198,13 +198,14 @@ describe('Meeting-Spiel: Abhaken und Countdown', () => {
     // "Nicht geschafft" vor dem Meeting startet nichts.
     await resolveChallenge(store, 'Anna', false, at(BEFORE_MEETING))
     expect((await view('Ben', BEFORE_MEETING)).round).toMatchObject({ phase: 'pick', tipUntil: null })
-    // Ben hat gerade eine Auswahl offen, als Tom abhakt: Sie verfaellt.
+    // Ben hat gerade eine Auswahl offen, als Tom abhakt: Neu ziehen ist gesperrt, festlegen geht noch.
     await drawWords(store, 'Ben', at(BEFORE_MEETING), rng)
     await resolveChallenge(store, 'Tom', true, at('2026-11-27T09:20:00+01:00'))
 
     const ben = await view('Ben', '2026-11-27T09:21:00+01:00')
-    expect(ben.round).toMatchObject({ phase: 'countdown', tipUntil: '2026-11-27T09:50:00.000Z' })
-    expect(ben).toMatchObject({ draw: null, canDraw: false })
+    expect(ben.round).toMatchObject({ phase: 'countdown', tipUntil: '2026-11-27T09:50:00.000Z', firstSaid: { name: 'Tom' } })
+    expect(ben).toMatchObject({ draw: { locked: true }, canDraw: false })
+    await expect(redrawWords(store, 'Ben', at('2026-11-27T09:21:00+01:00'), rng)).rejects.toMatchObject({ code: 'redraw_locked' })
     expect(ben.targets.map((t) => [t.player, t.ticked])).toEqual([['Tom', true], ['Anna', true]])
     await expect(drawWords(store, 'Cem', at('2026-11-27T09:21:00+01:00'), rng)).rejects.toMatchObject({ code: 'round_locked' })
 
@@ -218,6 +219,37 @@ describe('Meeting-Spiel: Abhaken und Countdown', () => {
     const next = await view('Ben', '2026-11-27T16:00:00+01:00')
     expect(next.round).toMatchObject({ id: '2026-12-04', phase: 'pick' })
     expect(next.canDraw).toBe(true)
+  })
+
+  it('laesst festlegen, wer vor dem ersten "Untergebracht" gezogen hat, und schliesst nicht vorher', async () => {
+    const { store, view, play, tip } = await setup()
+    const tomWord = await play('Tom')
+    const annaWord = await play('Anna')
+    // Ben zieht im Meeting, legt sich aber noch nicht fest.
+    await drawWords(store, 'Ben', at('2026-11-27T09:03:00+01:00'), rng)
+    await resolveChallenge(store, 'Anna', true, at('2026-11-27T09:12:00+01:00'))
+    await resolveChallenge(store, 'Tom', true, at('2026-11-27T09:24:00+01:00'))
+    await tip('Tom', 'Anna', annaWord, '2026-11-27T09:32:00+01:00')
+    await tip('Anna', 'Tom', tomWord, '2026-11-27T09:39:00+01:00')
+    // Tom und Anna sind fertig - die Runde wartet aber auf Ben.
+    const ben = await view('Ben', '2026-11-27T09:40:00+01:00')
+    expect(ben.round.phase).toBe('countdown')
+    expect(ben.draw).toMatchObject({ locked: true })
+    await chooseWord(store, 'Ben', ben.draw.options[0], at('2026-11-27T09:41:00+01:00'))
+    await resolveChallenge(store, 'Ben', true, at('2026-11-27T09:42:00+01:00'))
+    const row = (await loadGame(store)).challenges.find((c) => c.player === 'Ben')
+    expect(row).toMatchObject({ started: '2026-11-27T09:03:00+01:00', chosen: '2026-11-27T09:41:00+01:00', status: 'gesagt' })
+    expect((await view('Ben', '2026-11-27T09:43:00+01:00')).round.players.map((p) => p.name)).toContain('Ben')
+  })
+
+  it('laesst eine offene Auswahl erst zum Schluss der Runde verfallen', async () => {
+    const { store, view, play } = await setup()
+    await play('Tom')
+    await drawWords(store, 'Ben', at(BEFORE_MEETING), rng)
+    await resolveChallenge(store, 'Tom', true, at('2026-11-27T09:20:00+01:00'))
+    expect((await view('Ben', '2026-11-27T10:49:00+01:00')).draw).not.toBeNull()
+    const closed = evaluate(await loadGame(store), at('2026-11-27T10:51:00+01:00'))
+    expect(closed.challenges.find((c) => c.player === 'Ben')).toMatchObject({ status: 'abgebrochen', done: '2026-11-27T10:50:00+01:00' })
   })
 
   it('wertet zum Schluss alles, was nicht abgehakt ist, als nicht geschafft', async () => {

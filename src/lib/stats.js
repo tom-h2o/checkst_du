@@ -1,6 +1,6 @@
 // Kennzahlen fuer Startseite und Statistik. Reine Funktionen.
 import { addDays, lastDays } from './dates.js'
-import { PROBLEM_ERRORS, cardKey } from './session.js'
+import { cardKey, isProblem } from './session.js'
 
 /** Ab diesem Intervall (Tage) gilt eine Karte als gefestigt. */
 export const MATURE_DAYS = 21
@@ -58,8 +58,9 @@ export function summarize({ vocab, progress, days, today, dirs }) {
   // Pro Wort nur die Richtung mit den meisten Fehlern.
   const worst = new Map()
   for (const e of vocabEntries) {
-    if (e.errors >= PROBLEM_ERRORS && e.errors > (worst.get(e.id)?.errors ?? 0)) worst.set(e.id, e)
+    if (isProblem(e) && e.errors > (worst.get(e.id)?.errors ?? 0)) worst.set(e.id, e)
   }
+  const problemCards = vocabEntries.filter(isProblem).length
   const problems = [...worst.values()]
     .sort((a, b) => b.errors - a.errors)
     .slice(0, 12)
@@ -95,6 +96,7 @@ export function summarize({ vocab, progress, days, today, dirs }) {
     stages,
     byDirection,
     problems,
+    problemCards,
     forecast,
     activity: lastDays(today, 30).map((date) => ({ date, reviews: 0, correct: 0, newCards: 0, ...days[date] })),
   }

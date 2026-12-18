@@ -6,7 +6,7 @@ import { deckOf } from '../lib/decks.js'
 import { gradeLocal, gradeOffline } from '../lib/grade.js'
 import { QUALITY, schedule } from '../lib/sm2.js'
 import {
-  MODE, answerOf, buildVocabQueue, distractors, makeCloze, modeFor, promptOf, shuffle,
+  MODE, answerOf, buildProblemQueue, buildVocabQueue, distractors, makeCloze, modeFor, promptOf, shuffle,
 } from '../lib/session.js'
 import { getState, recordAnswer, useStore } from '../lib/store.js'
 import { DEFAULT_FILTER, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
@@ -62,13 +62,18 @@ function prepare(item, { vocab }, deck, flip) {
 const answerLang = (item, deck) => (item.side === 'term' ? deck.termLang : deck.meaningLang)
 
 function buildQueue({ kind, extraNew }) {
-  const { data, progress, days, settings, deck: deckId } = getState()
+  const { data, progress, days, settings, deck: deckId, me } = getState()
   const deck = deckOf(deckId)
   const date = today()
   const filter = deck.filters ? filterOf(settings, deck.id) : DEFAULT_FILTER
   const vocab = filterVocab(data.vocab, filter, deck)
   // Falsche Antworten duerfen aus allen Woertern kommen, nur derbe bleiben weg, wenn ausgeblendet.
   const pool = filterVocab(data.vocab, { ...DEFAULT_FILTER, hideCrude: filter.hideCrude }, deck)
+  if (kind === 'problems') {
+    // Wie die Statistik: ganzer Stapel, ohne Filter.
+    const { items } = buildProblemQueue({ vocab: data.vocab, progress, dirs: deck.dirs, sessionSize: settings.sessionSize })
+    return items.map((item) => prepare(item, { ...data, vocab: pool }, deck, settings.flipDecks.includes(deck.id)))
+  }
   const queue = buildVocabQueue({
     vocab,
     progress,
@@ -78,6 +83,7 @@ function buildQueue({ kind, extraNew }) {
     newToday: days[date]?.newCards ?? 0,
     sessionSize: settings.sessionSize,
     ignoreNewLimit: Boolean(extraNew),
+    seed: me?.name ?? '',
   })
   return queue.items.map((item) => prepare(item, { ...data, vocab: pool }, deck, settings.flipDecks.includes(deck.id)))
 }

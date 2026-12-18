@@ -4,7 +4,7 @@ import { formatDay, today } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
 import { summarize } from '../lib/stats.js'
 import { saveTip, useStore } from '../lib/store.js'
-import { Icon, Meter, Section, Spinner, percent } from '../components/ui.jsx'
+import { Button, Icon, Meter, Section, Spinner, percent } from '../components/ui.jsx'
 import ColumnChart from '../components/ColumnChart.jsx'
 
 const STAGES = [
@@ -98,7 +98,7 @@ function ProblemWord({ entry, word, claudeOn, lang, deck }) {
   )
 }
 
-export default function Stats() {
+export default function Stats({ onStart }) {
   const { data, progress, days, settings, deck: deckId } = useStore()
   const deck = deckOf(deckId)
   const date = today()
@@ -176,7 +176,7 @@ export default function Stats() {
         </Section>
       )}
 
-      <Section title="Problemwörter" hint="Karten mit drei oder mehr Fehlern">
+      <Section title="Problemwörter" hint="Drei oder mehr Fehler, noch nicht dreimal in Folge gewusst">
         {s.problems.length === 0 ? (
           <p className="text-ink-2">Bisher keine – weiter so.</p>
         ) : (
@@ -185,6 +185,11 @@ export default function Stats() {
               <ProblemWord key={`${entry.id}|${entry.dir}`} entry={entry} word={word} claudeOn={data.claude} lang={settings.lang} deck={deck} />
             ))}
           </ul>
+        )}
+        {s.problemCards > 0 && onStart && (
+          <Button className="mt-5 w-full" onClick={() => onStart({ kind: 'problems' })}>
+            Problemwörter üben ({s.problemCards} {s.problemCards === 1 ? 'Karte' : 'Karten'})
+          </Button>
         )}
       </Section>
     </div>

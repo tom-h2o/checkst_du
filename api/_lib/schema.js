@@ -38,7 +38,7 @@ export const TABS = {
   // gezogenen Wort-IDs (mit Komma getrennt), Neu_gezogen zaehlt das Neuziehen ...
   challenges: {
     title: 'Challenges',
-    header: ['ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Status', 'Gestartet', 'Erledigt', 'Optionen', 'Neu_gezogen'],
+    header: ['ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Status', 'Gestartet', 'Erledigt', 'Optionen', 'Neu_gezogen', 'Festgelegt', 'Neu_gezogen_um'],
   },
   // ... und wer bei wem auf welches Wort tippt.
   tipps: { title: 'Tipps', header: ['Challenge_ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Zeit'] },

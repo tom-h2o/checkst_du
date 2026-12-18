@@ -9,6 +9,15 @@ export const MODE = { mc: 'MC', type: 'Tippen', flip: 'Umdrehen' }
 export const MC_GRADUATION = 2
 /** Ab so vielen Fehlern gilt ein Wort als Problemwort. */
 export const PROBLEM_ERRORS = 3
+/** Nach so vielen richtigen Antworten in Folge ist es keins mehr. */
+export const PROBLEM_CLEARED = 3
+
+/**
+ * Problemkarte: oft falsch und seither nicht sicher gewusst. `reps` zaehlt
+ * die richtigen Antworten in Folge (SM-2 setzt sie bei Fehlern auf 0).
+ */
+export const isProblem = (entry) =>
+  Boolean(entry) && entry.errors >= PROBLEM_ERRORS && (entry.reps ?? 0) < PROBLEM_CLEARED
 
 export const cardKey = (id, dir) => `${id}|${dir}`
 
@@ -31,15 +40,68 @@ export function drawOrder(ids, avoidFirst, rng = Math.random) {
   return order
 }
 
-/** Zwei Richtungen desselben Worts sollen nicht direkt aufeinander folgen. */
-function separateSiblings(items) {
+/**
+ * Zufallszahlen aus einem Text (z. B. Datum und Name): gleicher Text,
+ * gleiche Folge. So bleibt die Reihenfolge neuer Karten ueber den Tag stabil.
+ */
+export function seededRng(text) {
+  let h = 2166136261
+  for (const ch of String(text)) h = Math.imul(h ^ ch.codePointAt(0), 16777619)
+  return () => {
+    h = (h + 0x6d2b79f5) | 0
+    let t = Math.imul(h ^ (h >>> 15), 1 | h)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Benachbarte Eintraege mit gleichem Schluessel auseinanderschieben, soweit moeglich. */
+function separateBy(items, keyOf) {
   const out = [...items]
   for (let i = 1; i < out.length; i++) {
-    if (out[i].group !== out[i - 1].group) continue
-    const swap = out.findIndex((x, j) => j > i && x.group !== out[i].group)
+    const key = keyOf(out[i])
+    if (!key || key !== keyOf(out[i - 1])) continue
+    const swap = out.findIndex((x, j) => j > i && keyOf(x) !== key)
     if (swap > -1) [out[i], out[swap]] = [out[swap], out[i]]
   }
   return out
+}
+
+/**
+ * Gemischte Liste so umordnen, dass kein Thema zweimal direkt hintereinander
+ * kommt, wo das moeglich ist. Nimmt jeweils die naechste Karte mit anderem
+ * Thema; droht ein Thema am Ende uebrig zu bleiben, kommt es vorher dran.
+ */
+function spreadTopics(items) {
+  const topicOf = (x) => x.word.topic || `#${x.id}`
+  const rest = [...items]
+  const left = new Map()
+  for (const x of rest) left.set(topicOf(x), (left.get(topicOf(x)) ?? 0) + 1)
+  const out = []
+  while (rest.length) {
+    const prev = out.length ? topicOf(out[out.length - 1]) : null
+    const [top, count] = [...left].reduce((a, b) => (b[1] > a[1] ? b : a))
+    let i
+    if (count * 2 > rest.length && top !== prev) i = rest.findIndex((x) => topicOf(x) === top)
+    else i = rest.findIndex((x) => topicOf(x) !== prev)
+    if (i < 0) i = 0
+    const [x] = rest.splice(i, 1)
+    left.set(topicOf(x), left.get(topicOf(x)) - 1)
+    out.push(x)
+  }
+  return out
+}
+
+/** Zwei Richtungen desselben Worts sollen nicht direkt aufeinander folgen. */
+const separateSiblings = (items) => separateBy(items, (x) => x.group)
+
+/**
+ * Reihenfolge neuer Karten: zuerst Gegenrichtungen schon erkannter Woerter,
+ * dann ganz neue Woerter; jeweils gemischt und nach Thema entzerrt.
+ */
+function orderFresh(fresh, rng) {
+  const spread = (list) => spreadTopics(shuffle(list, rng))
+  return [...spread(fresh.filter((x) => !x.recognize)), ...spread(fresh.filter((x) => x.recognize))]
 }
 
 const byUrgency = (a, b) => (a.entry.due < b.entry.due ? -1 : a.entry.due > b.entry.due ? 1 : b.entry.errors - a.entry.errors)
@@ -50,10 +112,14 @@ const byUrgency = (a, b) => (a.entry.due < b.entry.due ? -1 : a.entry.due > b.en
  * Die Gegenrichtung erscheint erst, wenn das Wort einmal erkannt wurde
  * (erst erkennen, dann selbst bilden).
  *
- * @param {{ dirs: [string, string] }} options  z. B. ['ES-EN', 'EN-ES']
+ * Neue Karten kommen nicht in der Reihenfolge des Sheets, sondern gemischt
+ * (siehe orderFresh). `seed` (z. B. Name des Nutzers) und `today` legen die
+ * Mischung fest: Sie bleibt ueber den Tag gleich und ist je Person anders.
+ *
+ * @param {{ dirs: [string, string], seed?: string }} options  z. B. ['ES-EN', 'EN-ES']
  * @returns {{ items: object[], dueTotal: number, newTotal: number, newAllowed: number }}
  */
-export function buildVocabQueue({ vocab, progress, dirs, today, newPerDay, newToday, sessionSize, ignoreNewLimit = false, rng }) {
+export function buildVocabQueue({ vocab, progress, dirs, today, newPerDay, newToday, sessionSize, ignoreNewLimit = false, seed = '', rng }) {
   const [recognizeDir] = dirs
   const due = []
   const fresh = []
@@ -73,9 +139,10 @@ export function buildVocabQueue({ vocab, progress, dirs, today, newPerDay, newTo
   // Gleich dringende Karten nicht immer in derselben Reihenfolge zeigen.
   const dueSorted = shuffle(due, rng).sort(byUrgency)
   const newAllowed = ignoreNewLimit ? fresh.length : Math.max(0, newPerDay - newToday)
+  const freshOrdered = orderFresh(fresh, seededRng(`${today}|${seed}`))
   const picked = dueSorted.slice(0, sessionSize)
   const room = Math.max(0, sessionSize - picked.length)
-  picked.push(...fresh.slice(0, Math.min(room, newAllowed)))
+  picked.push(...freshOrdered.slice(0, Math.min(room, newAllowed)))
 
   return {
     items: separateSiblings(picked),
@@ -83,6 +150,24 @@ export function buildVocabQueue({ vocab, progress, dirs, today, newPerDay, newTo
     newTotal: fresh.length,
     newAllowed: Math.min(newAllowed, fresh.length),
   }
+}
+
+/**
+ * Sitzung "Problemwoerter ueben": alle Problemkarten in beiden Richtungen,
+ * auch noch nicht faellige; die mit den meisten Fehlern zuerst.
+ */
+export function buildProblemQueue({ vocab, progress, dirs, sessionSize, rng }) {
+  const [recognizeDir] = dirs
+  const items = []
+  for (const word of vocab) {
+    for (const dir of dirs) {
+      const entry = progress[cardKey(word.id, dir)]
+      if (!isProblem(entry)) continue
+      items.push({ type: 'vocab', id: word.id, dir, word, group: word.id, recognize: dir === recognizeDir, entry, isNew: false })
+    }
+  }
+  const sorted = shuffle(items, rng).sort((a, b) => b.entry.errors - a.entry.errors)
+  return { items: separateSiblings(sorted.slice(0, sessionSize)), total: items.length }
 }
 
 export const promptOf = (item) => (item.recognize ? item.word.term : item.word.meaning)

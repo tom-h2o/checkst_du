@@ -25,7 +25,7 @@ Dazu kommt ein **Zufallsmodus** („Zufälliges Wort zeigen“ auf der Startseit
 
 Ohne Netz oder ohne Claude lässt sich eine frei formulierte Erklärung nicht beurteilen. Dann zeigt die App die Lösung („Vergleiche selbst“) und du bewertest dich mit Nochmal, Schwer, Gut oder Leicht.
 
-Außerdem: **SM-2** wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern, **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
+Außerdem: **SM-2** wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
 
 ## Einrichtung
 
@@ -55,7 +55,7 @@ Beim ersten Öffnen legt die App die Blätter an und füllt „Jugendwoerter“ 
 
 3. Deployen. Vercel veröffentlicht den Branch `main`.
 
-Claude läuft standardmäßig mit `claude-opus-5-5`; mit `ANTHROPIC_MODEL=claude-haiku-5-5` wird es schneller und günstiger. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
+Claude läuft standardmäßig mit `claude-sonnet-5-5`; mit `ANTHROPIC_MODEL=claude-opus-5-5` wird es gründlicher, aber langsamer und teurer, mit `claude-haiku-5-5` noch schneller und günstiger. Ist `ANTHROPIC_MODEL` in Vercel gesetzt, gilt dieser Wert. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
 
 ### 3. Auf dem iPhone installieren
 
@@ -103,12 +103,12 @@ Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten.
 **Das Meeting-Spiel** läuft in Wochenrunden:
 
 1. **Eine Runde je Woche**, von Freitag 16 Uhr bis zum nächsten Freitag 16 Uhr. Dazwischen liegt das Meeting (Standard: Freitag, 9 Uhr).
-2. Wer mitspielt, zieht drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt reserviert, auch wenn man die App schließt – gewählt werden kann bis zum ersten „Untergebracht“.
+2. Wer mitspielt, zieht drei Wörter. **Neu ziehen geht genau einmal**, die ersten drei sind dann weg. Die Auswahl bleibt reserviert, auch wenn man die App schließt. Ein Tipp auf ein Wort fragt einmal nach und legt es fest; festlegen kann man bis zum Schluss der Runde.
 3. **Ein Wort je Runde, und festgelegt ist festgelegt.** Jedes Wort gibt es in einer Runde nur einmal: Was jemand hat oder gerade zur Auswahl hat, wird nicht noch einmal gezogen.
 4. Nach dem Meeting hakt man selbst ab. **„Untergebracht“ geht erst ab Meeting-Beginn**, ist Ehrensache und bringt **3 Punkte**.
-5. **Das erste „Untergebracht“ sperrt das Ziehen** – wer bis dahin kein Wort hat, spielt in dieser Runde nicht mit – und startet **90 Minuten Countdown**.
+5. **Das erste „Untergebracht“ sperrt Ziehen und Neuziehen** und startet **90 Minuten Countdown**. Wer schon gezogen hat, darf sich bis zum Schluss noch auf eins seiner drei Wörter festlegen; wer noch nicht gezogen hat, spielt in dieser Runde nicht mit. Die App sagt in der Auswahl und in der Übersicht, warum und wie lange noch.
 6. Getippt wird, sobald jemand ein Wort festgelegt hat; der Tipp lässt sich bis zum Schluss der Runde ändern. **Jeder richtige Tipp bringt 1 Punkt.** Tippen darf auch, wer selbst kein Wort hat. Zur Auswahl stehen die Wörter des gemeinsamen Wortpools.
-7. **Schluss** ist nach dem Countdown, spätestens am Freitag um 16 Uhr – oder sofort, sobald alle Mitspieler (alle mit Wort, mindestens zwei) abgehakt und aufeinander getippt haben; vor dem Tipp, der die Runde schließt, warnt die App. Wer dann nicht abgehakt hat, hat „nicht geschafft“. Erst jetzt erscheinen Wörter, Treffer, Fehltipps und Punkte unter „Aufgelöst“ und in der Rangliste.
+7. **Schluss** ist nach dem Countdown, spätestens am Freitag um 16 Uhr – oder sofort, sobald alle Mitspieler (alle mit Wort, mindestens zwei) abgehakt und aufeinander getippt haben und niemand mehr eine offene Auswahl hat; vor dem Tipp, der die Runde schließt, warnt die App. Wer dann nicht abgehakt hat, hat „nicht geschafft“. Erst jetzt erscheinen Wörter, Treffer, Fehltipps und Punkte unter „Aufgelöst“ und in der Rangliste.
 
 Auf der Startseite führt **„Zum Spiel“** immer in die Meeting-Übersicht – in jeder Phase der Runde. Gezogen, abgehakt und getippt wird erst dort; ob etwas ansteht, zeigen der Hinweistext und die Hervorhebung des Knopfs (`teaserState` in `src/lib/meeting.js`).
 
@@ -139,13 +139,14 @@ Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Rund
 | **Lernstand** | Karten_ID, Richtung, Intervall, Easiness_Faktor, Wiederholungen, Naechste_Faelligkeit, Letzte_Antwort, Fehlerzaehler, Modus, Abfragen_gesamt, Richtig_gesamt, Aktualisiert, Wort, Nutzer | App, für alle Nutzer |
 | **Verlauf** | Datum, Abfragen, Richtig, Neue_Karten, Nutzer | App, für alle Nutzer |
 | **Runden** | Runde, Beginn, Meeting, Ende, Status, Erstes_Untergebracht, Geschlossen, Mitspieler | App (nur zum Nachlesen) |
-| **Challenges** | ID, Runde, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen | App |
+| **Challenges** | ID, Runde, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen, Festgelegt, Neu_gezogen_um | App |
 | **Tipps** | Challenge_ID, Runde, Nutzer, Wort_ID, Wort, Zeit | App |
 | **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool, Meeting-Termin) |
 
 - `Bedeutung` ist die kurze Fassung für Multiple Choice und sollte je Wort eindeutig sein; `Erklaerung` steht auf der Rückseite der Karte.
 - Die falschen Antworten bei Multiple Choice stammen bevorzugt aus demselben `Thema`. `Aehnlich` nennt Wörter mit fast gleicher Bedeutung, getrennt mit Semikolon (z. B. `Bro / Brudi; Bratan`); sie werden füreinander nicht als falsche Antwort angeboten.
 - `Richtung` im Lernstand ist `W-B` (Wort → Bedeutung) oder `B-W`.
+- `Gestartet` ist der Zeitpunkt des Ziehens, `Festgelegt` der des Festlegens, `Neu_gezogen_um` der des Neuziehens. Die beiden letzten Spalten gibt es seit Dezember 2026; in älteren Zeilen steht in `Gestartet` der Zeitpunkt des Festlegens.
 - `Runde` ist der Kalendertag, an dem die Runde spätestens endet (ein Freitag, z. B. `2026-12-04`). `Status` in „Challenges“ ist `gezogen` (Auswahl, noch kein Wort), `offen`, `gesagt`, `nicht geschafft` oder `abgebrochen`. `Optionen` sind die gezogenen Wort-IDs. Zeitstempel des Spiels stehen in Ortszeit (`2026-11-27T09:04:39+01:00`).
 - Den Stand einer Runde rechnet die App bei jedem Abruf aus „Challenges“ und „Tipps“; das Blatt „Runden“ fasst ihn nur zusammen und wird nach jedem Zug nachgeführt.
 - **Ältere Sheets** bringt die App beim ersten Aufruf selbst auf diesen Stand: Blätter je Person („Lernstand Anna“, „Verlauf Anna“) wandern in die gemeinsamen Blätter und werden entfernt, „Challenges“ und „Tipps“ aus der Zeit vor den Wochenrunden werden geleert (die Rangliste beginnt neu), und das leere Startblatt („Sheet1“) verschwindet.

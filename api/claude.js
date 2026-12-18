@@ -7,7 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { HttpError, body, endpoint, text } from './_lib/http.js'
 
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5-5'
+const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
 
 const SLANG_LEARNER = `The learner is a German-speaking adult who wants to understand how \
 teenagers in Germany talk today.`
