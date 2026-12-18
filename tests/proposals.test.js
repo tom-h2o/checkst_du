@@ -4,6 +4,12 @@ import { TABS, ensureSchema } from '../api/_lib/schema.js'
 import { proposalAction } from '../api/proposals.js'
 import { createProposal } from '../api/_lib/proposals.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
+import { slangFromRow } from '../api/_lib/rows.js'
+import { buildVocabQueue, distractors, makeCloze } from '../src/lib/session.js'
+import { topicsOf } from '../src/lib/filters.js'
+import { meetingPool, drawMeeting } from '../src/lib/meeting.js'
+import { deckOf } from '../src/lib/decks.js'
+import { searchWords } from '../src/lib/dictionary.js'
 
 const owner = { name: 'Tom', owner: true }
 const anna = { name: 'Anna', owner: false }
@@ -96,5 +102,25 @@ describe('Wortvorschlaege', () => {
     send.mockClear()
     await createProposal(store, owner, { term: 'Aura', meaning: 'Ausstrahlung' }, new Date(), send)
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('kommt mit einem Wort nur aus Wort und Bedeutung ueberall zurecht', async () => {
+    const store = await setup()
+    await propose(store, owner, { term: 'Glazing', meaning: 'jemanden übertrieben loben' })
+    const vocab = tab(store, 'Jugendwoerter').slice(1).map(slangFromRow)
+    const word = vocab.at(-1)
+    expect(word).toMatchObject({ term: 'Glazing', topic: '', ex: '', note: '', similar: [] })
+    expect(topicsOf(vocab)).not.toContain('')
+    expect(searchWords(vocab, { query: 'glazing' }).map((w) => w.term)).toEqual(['Glazing'])
+    expect(makeCloze(word.term, word.ex)).toBeNull()
+    const deck = deckOf('jw')
+    for (const recognize of [true, false]) {
+      expect(distractors({ word, recognize }, vocab, Math.random, 'sameTopic')).toHaveLength(3)
+    }
+    const queue = buildVocabQueue({ vocab: [word], progress: {}, dirs: deck.dirs, today: '2026-12-18', newPerDay: 5, newToday: 0, sessionSize: 10 })
+    expect(queue.items.some((item) => item.word.id === word.id)).toBe(true)
+    const pool = meetingPool(vocab, { selection: 'all', topics: [] }, deck)
+    expect(pool.some((w) => w.id === word.id)).toBe(true)
+    expect(drawMeeting([word, ...pool.slice(0, 2)])).toHaveLength(3)
   })
 })

@@ -89,10 +89,10 @@ function Detail({ word, deck, vocab, progress, onOpen, onClose }) {
 }
 
 /**
- * @param {{ footer?: (ctx: { query: string, results: unknown[], openWord: (word: unknown) => void }) => import('react').ReactNode }} props
+ * @param {{ header?: import('react').ReactNode, footer?: (ctx: { query: string, results: unknown[], openWord: (word: unknown) => void }) => import('react').ReactNode }} props
  *   Platz unter der Liste, z. B. fuer "Wort vorschlagen".
  */
-export default function Words({ footer }) {
+export default function Words({ footer, header }) {
   const vocab = useStore((s) => s.data.vocab)
   const progress = useStore((s) => s.progress)
   const deck = deckOf(useStore((s) => s.deck))
@@ -112,6 +112,7 @@ export default function Words({ footer }) {
       <header className="pt-2">
         <h1 className="font-serif text-3xl font-semibold tracking-tight">Wörter</h1>
         <p className="text-sm text-ink-3">{vocab.length} Wörter zum Nachschlagen</p>
+        {header}
       </header>
 
       <div className="space-y-3">

@@ -11,7 +11,7 @@ import Random from './screens/Random.jsx'
 import Meeting from './screens/Meeting.jsx'
 import Stats from './screens/Stats.jsx'
 import Words from './screens/Words.jsx'
-import Proposals from './components/Proposals.jsx'
+import Proposals, { ProposalShortcut } from './components/Proposals.jsx'
 import WhatsNew from './components/WhatsNew.jsx'
 import { markNewsSeen, unseenNews } from './lib/news.js'
 import Settings from './screens/Settings.jsx'
@@ -101,7 +101,7 @@ export default function App() {
               transition={{ duration: 0.18 }}
             >
               {tab === 'home' && <Home onStart={start} onNavigate={navigate} />}
-              {tab === 'words' && <Words footer={(ctx) => <Proposals {...ctx} focus={focus === 'proposals'} />} />}
+              {tab === 'words' && <Words header={<ProposalShortcut />} footer={(ctx) => <Proposals {...ctx} focus={focus === 'proposals'} />} />}
               {tab === 'stats' && <Stats onStart={start} />}
               {tab === 'settings' && <Settings focus={focus} />}
             </motion.div>

@@ -41,7 +41,7 @@ function Field({ label, hint, children }) {
  * hinzufuegen). Mit `proposal` (nur Besitzer): pruefen, bearbeiten, annehmen
  * oder ablehnen.
  */
-function ProposalForm({ initialTerm = '', proposal, onClose, onDone, onOpenWord }) {
+function ProposalForm({ initialTerm = '', proposal, onClose, onDone, onOpenWord, onShowProposal }) {
   const owner = useStore((s) => s.me.owner)
   const vocab = useStore((s) => s.data.vocab)
   const claudeOn = useStore((s) => s.data.claude)
@@ -157,7 +157,8 @@ function ProposalForm({ initialTerm = '', proposal, onClose, onDone, onOpenWord 
           )}
           {!existing && twin && (
             <p className="rounded-2xl bg-warn-soft px-4 py-3 text-sm">
-              „{twin.term}“ hat {twin.mine ? 'du' : twin.user} schon vorgeschlagen – es wartet noch auf eine Entscheidung.
+              „{twin.term}“ hat {twin.mine ? 'du' : twin.user} schon vorgeschlagen – es wartet noch auf eine Entscheidung.{' '}
+              <button type="button" onClick={() => onShowProposal(twin)} className="font-medium text-accent underline">Ansehen</button>
             </p>
           )}
 
@@ -260,7 +261,7 @@ function Item({ item, owner, onReview }) {
   }
 
   return (
-    <li className="rounded-2xl border border-line p-4">
+    <li id={`vorschlag-${item.id}`} className="scroll-mt-4 rounded-2xl border border-line p-4">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className={`rounded-full px-2.5 py-0.5 font-medium ${STATUS_TONE[item.status] ?? STATUS_TONE.offen}`}>{item.status}</span>
         {item.claude && <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-ink">mit Claude ergänzt</span>}
@@ -297,6 +298,19 @@ function Item({ item, owner, onReview }) {
         )
       )}
     </li>
+  )
+}
+
+/** Oben im Tab: kurzer Weg zu den Vorschlaegen unter der langen Wortliste. */
+export function ProposalShortcut() {
+  const items = useStore((s) => s.proposals)
+  const owner = useStore((s) => s.me.owner)
+  const open = (items ?? []).filter((p) => p.status === 'offen').length
+  const jump = () => document.getElementById('vorschlaege')?.scrollIntoView({ block: 'start' })
+  return (
+    <button type="button" onClick={jump} className="mt-1 min-h-9 text-sm font-medium text-accent">
+      {owner ? 'Wort hinzufügen' : 'Wort vorschlagen'}{open ? ` · ${open} ${open === 1 ? 'offener Vorschlag' : 'offene Vorschläge'}` : ''} ↓
+    </button>
   )
 }
 
@@ -341,7 +355,7 @@ export default function Proposals({ query, results, openWord, focus = false }) {
   const openCount = (items ?? []).filter((p) => p.status === 'offen').length
 
   return (
-    <div ref={topRef} className="scroll-mt-4 space-y-4">
+    <div ref={topRef} id="vorschlaege" className="scroll-mt-4 space-y-4">
       {missing ? (
         <Button className="w-full" onClick={() => { setMessage(''); setForm({ initialTerm: term }) }}>
           „{term}“ gibt es noch nicht – {owner ? 'hinzufügen' : 'vorschlagen'}?
@@ -374,6 +388,7 @@ export default function Proposals({ query, results, openWord, focus = false }) {
             onClose={() => setForm(null)}
             onDone={(text) => { setForm(null); setMessage(text) }}
             onOpenWord={(word) => { setForm(null); openWord(word) }}
+            onShowProposal={(p) => { setForm(null); requestAnimationFrame(() => document.getElementById(`vorschlag-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }}
           />
         )}
       </AnimatePresence>
