@@ -33,7 +33,7 @@ Unter **Einstellungen → Feedback** melden alle Nutzer Verbesserungsvorschläge
 
 Ohne Netz oder ohne Claude lässt sich eine frei formulierte Erklärung nicht beurteilen. Dann zeigt die App die Lösung („Vergleiche selbst“) und du bewertest dich mit Nochmal, Schwer, Gut oder Leicht.
 
-Außerdem: **SM-2** wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
+Außerdem: **SM-2** mit Abständen wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; die Knöpfe unterscheiden sich schon ab der ersten Antwort: Schwer/Gut/Leicht geben beim ersten Mal 1/1/4 Tage, beim zweiten 3/6/10, danach bisheriger Abstand × 1,2 / × Leichtigkeit / × Leichtigkeit × 1,3; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
 
 ## Einrichtung
 
