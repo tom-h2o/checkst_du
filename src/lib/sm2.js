@@ -1,10 +1,19 @@
-// SM-2 (SuperMemo 2, wie in Anki). Qualitaet 0-5; ab 3 gilt die Antwort
-// als gewusst. Die App verwendet nur vier Stufen.
+// SM-2 (SuperMemo 2) mit Abstaenden wie in Anki. Qualitaet 0-5; ab 3 gilt
+// die Antwort als gewusst. Die App verwendet nur vier Stufen, und anders als
+// im reinen SM-2 macht der Knopf schon bei den ersten Wiederholungen einen
+// Unterschied: "Schwer" kommt bald wieder, "Leicht" deutlich spaeter.
 import { addDays } from './dates.js'
 
 export const QUALITY = { again: 1, hard: 3, good: 4, easy: 5 }
 export const DEFAULT_EF = 2.5
 export const MIN_EF = 1.3
+export const HARD_FACTOR = 1.2
+export const EASY_BONUS = 1.3
+// Tage nach der ersten und zweiten richtigen Antwort, je Knopf
+export const FIRST_STEPS = [
+  { hard: 1, good: 1, easy: 4 },
+  { hard: 3, good: 6, easy: 10 },
+]
 
 /**
  * @param {{ interval: number, ef: number, reps: number }} state
@@ -21,10 +30,19 @@ export function schedule(state, quality, todayIso) {
   }
 
   const reps = (state.reps || 0) + 1
+  const level = quality === QUALITY.hard ? 'hard' : quality >= QUALITY.easy ? 'easy' : 'good'
   let interval
-  if (reps === 1) interval = 1
-  else if (reps === 2) interval = 6
-  else interval = Math.max(1, Math.round((state.interval || 1) * ef))
+  if (reps <= 2) {
+    interval = FIRST_STEPS[reps - 1][level]
+  } else {
+    // Wie Anki: Schwer x 1,2, Gut x EF, Leicht x EF x 1,3 - jede Stufe
+    // mindestens einen Tag mehr als die vorige.
+    const prev = Math.max(1, state.interval || 1)
+    const hard = Math.max(prev + 1, Math.round(prev * HARD_FACTOR))
+    const good = Math.max(hard + 1, Math.round(prev * ef))
+    const easy = Math.max(good + 1, Math.round(prev * ef * EASY_BONUS))
+    interval = { hard, good, easy }[level]
+  }
 
   return { interval, ef, reps, due: addDays(todayIso, interval) }
 }

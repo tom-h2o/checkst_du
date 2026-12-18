@@ -49,6 +49,19 @@ describe('SM-2', () => {
     expect(s.ef).toBeCloseTo(1.96)
   })
 
+  it('unterscheidet die Knoepfe wie Anki schon ab der ersten Antwort', () => {
+    const at = (state) => [QUALITY.hard, QUALITY.good, QUALITY.easy].map((q) => schedule(state, q, TODAY).interval)
+    expect(at({ interval: 0, ef: 2.5, reps: 0 })).toEqual([1, 1, 4])
+    expect(at({ interval: 1, ef: 2.5, reps: 1 })).toEqual([3, 6, 10])
+    // Ab der dritten: 10 x 1,2 / 10 x EF / 10 x EF x 1,3 (EF nach der Antwort)
+    expect(at({ interval: 10, ef: 2.5, reps: 2 })).toEqual([12, 25, 34])
+    // Jede Stufe liegt mindestens einen Tag ueber der vorigen, auch bei kleinem EF.
+    const [hard, good, easy] = at({ interval: 2, ef: 1.3, reps: 4 })
+    expect(hard).toBeGreaterThan(2)
+    expect(good).toBeGreaterThan(hard)
+    expect(easy).toBeGreaterThan(good)
+  })
+
   it('haelt den Easiness-Faktor ueber 1.3 und belohnt "leicht"', () => {
     let s = { interval: 1, ef: 1.35, reps: 0 }
     for (let i = 0; i < 5; i++) s = schedule(s, QUALITY.again, TODAY)

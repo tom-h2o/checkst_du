@@ -6,11 +6,12 @@ export const NEWS = [
   {
     id: '2026-12-18-karte',
     date: '2026-12-18',
-    title: 'Karten drehen sich um',
+    title: 'Karten drehen sich um, klarere Bewertung',
     items: [
       'Nach der Antwort hebt sich die Karte kurz an und dreht sich um wie eine echte Karteikarte.',
       'Die nächste Karte kommt wie von einem Stapel nach.',
       'Ist auf dem Handy „Bewegung reduzieren“ an, wird statt zu drehen sanft überblendet.',
+      '„Schwer“, „Gut“ und „Leicht“ machen jetzt schon beim ersten Mal einen Unterschied: Mit „Leicht“ kommt ein Wort erst in 4 Tagen wieder. Was die Tage bedeuten, steht direkt über den Knöpfen.',
     ],
   },
   {
