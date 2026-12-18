@@ -110,14 +110,22 @@ export async function createFeedback(store, me, input, now = new Date()) {
   return f
 }
 
-/** Push an die Geraete des Besitzers. Darf das Melden nie scheitern lassen. */
-export async function notifyOwner(store, f, send = sendToAll) {
+/**
+ * Push an die Geraete des Besitzers. Darf das Melden nie scheitern lassen und
+ * nicht lange aufhalten - sonst schickt jemand die Meldung ein zweites Mal ab.
+ */
+export async function notifyOwner(store, f, send = sendToAll, limit = 4000) {
+  let timer
   try {
     const settings = await readSettings(store)
     const short = f.text.length > 80 ? `${f.text.slice(0, 79)}…` : f.text
-    await send(store, settings, { title: `Neues Feedback von ${f.user}: ${KINDS[f.kind]}`, body: short })
+    const push = send(store, settings, { title: `Neues Feedback von ${f.user}: ${KINDS[f.kind]}`, body: short })
+    const slow = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('Zeitlimit')), limit) })
+    await Promise.race([push, slow])
   } catch (err) {
     console.error('Feedback-Push fehlgeschlagen:', err.message)
+  } finally {
+    clearTimeout(timer)
   }
 }
 

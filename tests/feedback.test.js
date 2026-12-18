@@ -130,6 +130,11 @@ describe('Feedback', () => {
     const broken = vi.fn(async () => { throw new Error('kaputt') })
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(notifyOwner(store, { user: 'Anna', kind: 'idea', text: 'x' }, broken)).resolves.toBeUndefined()
+    // Ein haengender Push haelt das Melden hoechstens bis zum Zeitlimit auf.
+    const hanging = vi.fn(() => new Promise(() => {}))
+    const started = Date.now()
+    await notifyOwner(store, { user: 'Anna', kind: 'idea', text: 'x' }, hanging, 50)
+    expect(Date.now() - started).toBeLessThan(1000)
     spy.mockRestore()
   })
 })

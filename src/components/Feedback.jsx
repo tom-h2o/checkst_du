@@ -1,6 +1,6 @@
 // Feedback in den Einstellungen: oben das Formular, darunter alle Meldungen.
 // Alle sehen alles; der Besitzer kann zusaetzlich abhaken und antworten.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { feedbackAction, loadFeedback, markFeedbackSeen, useStore } from '../lib/store.js'
 import { NEWS } from '../lib/news.js'
 import { Button, Segmented, Spinner } from './ui.jsx'
@@ -36,6 +36,9 @@ function isStandalone() {
 const when = (time) =>
   new Date(time).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
+// Kleine Knoepfe in einer Meldung (der grosse Button aus ui.jsx ist dafuer zu wuchtig).
+const small = 'inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold disabled:opacity-40'
+
 const inputClass = 'w-full rounded-2xl border border-line bg-surface px-4 py-3 text-base outline-none focus:border-accent'
 
 function Form() {
@@ -54,7 +57,6 @@ function Form() {
       await feedbackAction({ action: 'create', kind, text, device: deviceSummary(), version: NEWS[0]?.id ?? '' })
       setText('')
       setSent(true)
-      markFeedbackSeen()
     } catch (err) {
       // Der Text bleibt stehen, damit nichts verloren geht.
       setError(err.message)
@@ -150,8 +152,8 @@ function Item({ item, owner }) {
             className={`${inputClass} resize-y text-sm`}
           />
           <div className="flex gap-2">
-            <Button variant="outline" className="min-h-10 flex-1 text-sm" disabled={busy} onClick={() => { setReplying(false); setReply(item.reply) }}>Abbrechen</Button>
-            <Button type="submit" className="min-h-10 flex-1 text-sm" disabled={busy}>{busy ? <Spinner /> : 'Speichern'}</Button>
+            <button type="button" className={`${small} flex-1 border border-line bg-surface text-ink`} disabled={busy} onClick={() => { setReplying(false); setReply(item.reply) }}>Abbrechen</button>
+            <button type="submit" className={`${small} flex-1 bg-accent text-accent-ink`} disabled={busy}>{busy ? <Spinner size={16} /> : 'Speichern'}</button>
           </div>
         </form>
       )}
@@ -161,8 +163,8 @@ function Item({ item, owner }) {
       {confirmDelete ? (
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-bad-soft p-2 pl-3 text-sm">
           <span className="flex-1 text-bad">Meldung löschen?</span>
-          <Button variant="ghost" className="min-h-9 px-3 text-sm" disabled={busy} onClick={() => setConfirmDelete(false)}>Nein</Button>
-          <Button className="min-h-9 bg-bad px-3 text-sm" disabled={busy} onClick={() => run({ action: 'delete' })}>{busy ? <Spinner /> : 'Löschen'}</Button>
+          <button type="button" className={`${small} px-3 text-ink-2`} disabled={busy} onClick={() => setConfirmDelete(false)}>Nein</button>
+          <button type="button" className={`${small} bg-bad px-3 text-white`} disabled={busy} onClick={() => run({ action: 'delete' })}>{busy ? <Spinner size={16} /> : 'Löschen'}</button>
         </div>
       ) : !replying && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -204,18 +206,35 @@ function Item({ item, owner }) {
 export default function Feedback() {
   const items = useStore((s) => s.feedback)
   const owner = useStore((s) => s.me.owner)
+  const listRef = useRef(null)
+  const [fresh, setFresh] = useState(false)
+  const [visible, setVisible] = useState(false)
 
-  // Gesehen ist, was frisch geladen auf dem Bildschirm stand. Ohne Netz bleibt
-  // der Hinweis, denn Neues vom Server ist dann noch gar nicht da.
   useEffect(() => {
     let live = true
-    loadFeedback().then((ok) => ok && live && markFeedbackSeen())
+    loadFeedback().then((ok) => live && setFresh(ok))
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    const el = listRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  // Gesehen ist, was frisch geladen tatsaechlich auf dem Bildschirm stand -
+  // nicht schon, wenn jemand die Einstellungen nur fuer etwas anderes oeffnet.
+  // Ohne Netz bleibt der Hinweis, Neues vom Server ist dann noch gar nicht da.
+  useEffect(() => {
+    if (fresh && visible && items) markFeedbackSeen(items)
+  }, [fresh, visible, items])
 
   return (
     <div className="space-y-5">
       <Form />
+      <div ref={listRef}>
       {items == null ? (
         <p className="text-sm text-ink-3">Meldungen werden geladen …</p>
       ) : items.length === 0 ? (
@@ -228,6 +247,7 @@ export default function Feedback() {
           </ul>
         </div>
       )}
+      </div>
     </div>
   )
 }

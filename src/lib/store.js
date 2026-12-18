@@ -387,10 +387,17 @@ export async function feedbackAction(body) {
   }
 }
 
-/** Der Feedback-Abschnitt war offen: Hinweise auf der Startseite verschwinden. */
-export function markFeedbackSeen() {
+/**
+ * Die Meldungen standen auf dem Bildschirm: Hinweise auf der Startseite
+ * verschwinden. Gemerkt wird die juengste Zeit aus den Meldungen selbst (nicht
+ * die Uhr des Geraets), damit eine falsch gehende Uhr keine Antwort verschluckt.
+ */
+export function markFeedbackSeen(items = state.feedback ?? []) {
   const name = state.me.name || ''
-  set({ feedbackSeen: { ...state.feedbackSeen, [name]: new Date().toISOString() } })
+  const latest = Math.max(0, ...items.flatMap((f) => [Date.parse(f.at) || 0, Date.parse(f.changedAt) || 0]))
+  const before = Date.parse(state.feedbackSeen?.[name] ?? '') || 0
+  if (latest <= before) return
+  set({ feedbackSeen: { ...state.feedbackSeen, [name]: new Date(latest).toISOString() } })
 }
 
 /**
