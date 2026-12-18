@@ -149,7 +149,7 @@ function Item({ item, owner }) {
             rows={3}
             aria-label="Antwort"
             placeholder="Kurze Antwort – leer lassen, um sie zu entfernen"
-            className={`${inputClass} resize-y text-sm`}
+            className={`${inputClass} resize-y`}
           />
           <div className="flex gap-2">
             <button type="button" className={`${small} flex-1 border border-line bg-surface text-ink`} disabled={busy} onClick={() => { setReplying(false); setReply(item.reply) }}>Abbrechen</button>
