@@ -307,10 +307,12 @@ export default function Session({ options, onClose, onRestart }) {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${index}`}
-              initial={{ opacity: 0, x: 28 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -28 }}
-              transition={{ duration: 0.2 }}
+              // Wie ein Kartenstapel: die fertige Karte wird schraeg weggeschoben,
+              // die naechste rueckt von unten nach. Mit "Bewegung reduzieren"
+              // bleibt davon nur das Ueberblenden.
+              initial={{ opacity: 0, y: 14, scale: 0.95 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, transition: { duration: 0.28, ease: [0.2, 0.8, 0.2, 1] } }}
+              exit={{ opacity: 0, x: -90, rotate: -7, transition: { duration: 0.22, ease: 'easeIn' } }}
               onClick={item.mode === MODE.flip && phase === 'ask' ? flipCard : undefined}
             >
               <FlashCard item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />

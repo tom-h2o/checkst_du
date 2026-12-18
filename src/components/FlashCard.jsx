@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motion, useAnimationControls, useReducedMotion } from 'framer-motion'
 import { claude } from '../lib/api.js'
 import WordTags from './WordTags.jsx'
 import { normalize } from '../lib/grade.js'
@@ -182,30 +182,92 @@ function CardBack({ item, result, claudeOn, lang, deck }) {
   )
 }
 
+// Mindesthoehe der Karte (min-h-64) und Innenabstand oben + unten (p-6).
+const MIN_HEIGHT = 256
+const PADDING = 48
+const FLIP = { duration: 0.7, ease: [0.45, 0, 0.2, 1] }
+
+/** Natuerliche Hoehe einer Kartenseite, folgt Aenderungen (z. B. neuer Beispielsatz). */
+function useHeight() {
+  const ref = useRef(null)
+  const [height, setHeight] = useState(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setHeight(Math.max(MIN_HEIGHT, el.offsetHeight + PADDING))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, height]
+}
+
 /**
- * Karteikarte mit Vorder- und Rueckseite. Sobald `result` gesetzt ist, klappt
- * sie um und zeigt die Aufloesung.
+ * Karteikarte mit Vorder- und Rueckseite. Sobald `result` gesetzt ist, dreht
+ * sie sich um, hebt sich dabei kurz an und waechst weich auf die Hoehe der
+ * Rueckseite. Mit "Bewegung reduzieren" wird nur sanft ueberblendet.
  *
  * @param {object} props.item    Karte mit prompt, answer, side und word
  * @param {{ verdict: keyof typeof VERDICT, given?: string, feedback?: string } | null} props.result
  */
 export default function FlashCard({ item, result, claudeOn, lang, deck }) {
   const flipped = Boolean(result)
-  const face = 'flip-face flex min-h-64 flex-col rounded-3xl bg-surface p-6 shadow-card'
+  const reduced = useReducedMotion()
+  const [frontRef, frontHeight] = useHeight()
+  const [backRef, backHeight] = useHeight()
+  const height = (flipped ? backHeight : frontHeight) ?? 'auto'
+
+  // Anheben nur beim Umdrehen, nicht wenn die Karte schon offen erscheint.
+  const lift = useAnimationControls()
+  const wasFlipped = useRef(flipped)
+  useEffect(() => {
+    if (flipped && !wasFlipped.current && !reduced) {
+      lift.start({ scale: [1, 1.05, 1], transition: { duration: FLIP.duration, times: [0, 0.45, 1], ease: 'easeInOut' } })
+    }
+    wasFlipped.current = flipped
+  }, [flipped, reduced, lift])
+
+  const face = 'flip-face flex flex-col rounded-3xl bg-surface p-6 shadow-card'
+  const fade = { duration: 0.25 }
   return (
     <div style={{ perspective: 1400 }}>
-      <motion.div
-        className="flip grid"
-        initial={false}
-        animate={{ rotateY: flipped ? 180 : 0 }}
-        transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
-      >
-        <div className={face} aria-hidden={flipped} style={{ pointerEvents: flipped ? 'none' : 'auto' }}>
-          <CardFront item={item} deck={deck} />
-        </div>
-        <div className={`${face} flip-back`} aria-hidden={!flipped} style={{ pointerEvents: flipped ? 'auto' : 'none' }}>
-          {result && <CardBack item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />}
-        </div>
+      <motion.div animate={lift}>
+        <motion.div
+          className="flip grid"
+          // Die Zeile folgt der animierten Hoehe, nicht dem Inhalt der Rueckseite -
+          // sonst waere die Karte schon vor dem Drehen gross.
+          style={{ gridTemplateRows: '100%' }}
+          initial={false}
+          animate={{ rotateY: flipped && !reduced ? 180 : 0, height }}
+          transition={{ rotateY: FLIP, height: { duration: 0.3, delay: 0.05, ease: 'easeInOut' } }}
+        >
+          <motion.div
+            className={face}
+            aria-hidden={flipped}
+            style={{ pointerEvents: flipped ? 'none' : 'auto' }}
+            initial={false}
+            animate={{ opacity: reduced && flipped ? 0 : 1 }}
+            transition={fade}
+          >
+            <div ref={frontRef} className="flex min-h-52 flex-col">
+              <CardFront item={item} deck={deck} />
+            </div>
+          </motion.div>
+          <motion.div
+            className={`${face} ${reduced ? '' : 'flip-back'}`}
+            aria-hidden={!flipped}
+            style={{ pointerEvents: flipped ? 'auto' : 'none' }}
+            initial={false}
+            animate={{ opacity: reduced && !flipped ? 0 : 1 }}
+            transition={fade}
+          >
+            <div ref={backRef} className="flex flex-col">
+              {result && <CardBack item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />}
+            </div>
+          </motion.div>
+        </motion.div>
       </motion.div>
     </div>
   )
