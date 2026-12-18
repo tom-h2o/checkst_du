@@ -62,7 +62,7 @@ const EMPTY_DIRTY = { cards: [], days: [] }
 
 // Je Stapel getrennt gespeichert; alles andere gilt fuer die ganze App.
 const DECK_KEYS = ['data', 'progress', 'days', 'dirty', 'tips', 'game']
-const GLOBAL_KEYS = ['password', 'settings', 'deck', 'me', 'players']
+const GLOBAL_KEYS = ['password', 'settings', 'deck', 'me', 'players', 'feedback', 'feedbackSeen']
 
 /** Solange der Server nichts anderes sagt: ein Nutzer, dem die App gehoert. */
 const OWNER = { name: '', owner: true }
@@ -108,6 +108,8 @@ let state = {
   deck: initialDeck, // aktiver Stapel; data, progress, days, dirty, tips, sync gehoeren zu ihm
   me: load('me', OWNER), // angemeldeter Nutzer: { name, owner }
   players: load('players', []), // Namen aller Nutzer (Meeting-Spiel) // ob der Server ein Sheet dafuer hat
+  feedback: load('feedback', null), // Meldungen aller Nutzer (siehe api/feedback.js)
+  feedbackSeen: load('feedbackSeen', {}), // je Name: wann der Feedback-Abschnitt zuletzt offen war
   ...loadDeck(initialDeck),
 }
 setPassword(state.password)
@@ -171,6 +173,7 @@ export async function refresh() {
     setSync({ status: 'idle', lastSync: Date.now() })
     flushAll()
     loadGame()
+    loadFeedback()
     return true
   } catch (err) {
     handleError(err, deck)
@@ -240,7 +243,7 @@ export function logout() {
       }
     }
   }
-  set({ password: '', auth: 'needed', me: OWNER, players: [], ...loadDeck(state.deck) })
+  set({ password: '', auth: 'needed', me: OWNER, players: [], feedback: null, feedbackSeen: {}, ...loadDeck(state.deck) })
 }
 
 /** Wechselt den aktiven Stapel und laedt dessen gespeicherte Daten. */
@@ -358,6 +361,50 @@ export async function loadGame() {
     return true
   } catch {
     return false
+  }
+}
+
+/** Laedt alle Meldungen; ohne Netz bleibt der zuletzt bekannte Stand. */
+export async function loadFeedback() {
+  try {
+    const { items } = await api('feedback')
+    set({ feedback: items })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Meldung senden, "Ich auch", loeschen, erledigt, antworten. Der Server antwortet mit der neuen Liste. */
+export async function feedbackAction(body) {
+  try {
+    const { items } = await api('feedback', { method: 'POST', body })
+    set({ feedback: items })
+    return items
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) loadFeedback()
+    throw err
+  }
+}
+
+/** Der Feedback-Abschnitt war offen: Hinweise auf der Startseite verschwinden. */
+export function markFeedbackSeen() {
+  const name = state.me.name || ''
+  set({ feedbackSeen: { ...state.feedbackSeen, [name]: new Date().toISOString() } })
+}
+
+/**
+ * Was es seit dem letzten Blick in den Feedback-Abschnitt Neues gibt: fuer den
+ * Besitzer neue Meldungen der anderen, fuer alle Aenderungen des Besitzers an
+ * ihren eigenen Meldungen (Status, Antwort). Der Stand gilt je Geraet.
+ */
+export function feedbackNews(s = state) {
+  const items = s.feedback ?? []
+  const seenAt = Date.parse(s.feedbackSeen?.[s.me.name || ''] ?? '') || 0
+  const after = (time) => (Date.parse(time) || 0) > seenAt
+  return {
+    reports: s.me.owner ? items.filter((f) => !f.mine && after(f.at)).length : 0,
+    answers: s.me.owner ? 0 : items.filter((f) => f.mine && f.changedAt && after(f.changedAt)).length,
   }
 }
 

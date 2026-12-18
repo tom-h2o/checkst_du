@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { refresh, useStore } from '../lib/store.js'
+import { feedbackNews, refresh, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import { describeFilter, filterActive, filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
 import { monthName, rankOf, roundBadges, teaserState } from '../lib/meeting.js'
@@ -101,6 +101,31 @@ function MeetingTeaser({ onOpen, onRules, onAdmin }) {
   )
 }
 
+/** Hinweis auf Neues im Feedback: neue Meldungen (Besitzer) bzw. Antworten (meldende Person). */
+function FeedbackHint({ onOpen }) {
+  const feedback = useStore((s) => s.feedback)
+  const feedbackSeen = useStore((s) => s.feedbackSeen)
+  const me = useStore((s) => s.me)
+  const { reports, answers } = useMemo(() => feedbackNews({ feedback, feedbackSeen, me }), [feedback, feedbackSeen, me])
+  if (!reports && !answers) return null
+  const text = reports
+    ? `${reports === 1 ? '1 neue Meldung' : `${reports} neue Meldungen`} im Feedback`
+    : answers === 1 ? 'Neues zu deiner Meldung im Feedback' : `Neues zu ${answers} deiner Meldungen im Feedback`
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-left text-sm"
+    >
+      <span className="flex items-center gap-2 font-medium">
+        <Icon name="chat" size={18} className="text-accent" />
+        {text}
+      </span>
+      <span className="shrink-0 font-medium text-accent">Ansehen</span>
+    </button>
+  )
+}
+
 export default function Home({ onStart, onNavigate }) {
   const { data, progress, days, settings, deck: deckId } = useStore()
   const deck = deckOf(deckId)
@@ -146,6 +171,8 @@ export default function Home({ onStart, onNavigate }) {
         </div>
         <SyncStatus />
       </header>
+
+      <FeedbackHint onOpen={() => onNavigate('settings', 'feedback')} />
 
       {/* Reihenfolge: zuerst Lernen (die taegliche Aufgabe), dann das
           Meeting-Spiel, dann Stoebern. Kehrt 4863e4c bewusst um. */}

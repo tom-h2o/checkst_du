@@ -42,6 +42,13 @@ export const TABS = {
   },
   // ... und wer bei wem auf welches Wort tippt.
   tipps: { title: 'Tipps', header: ['Challenge_ID', 'Runde', 'Nutzer', 'Wort_ID', 'Wort', 'Zeit'] },
+  // Feedback: Verbesserungsvorschlaege und Fehler aller Nutzer. "Geaendert"
+  // setzt jede Aenderung durch den Besitzer (Status, Antwort) - daran erkennt
+  // die meldende Person, dass es Neues gibt. "Ich_auch" sind Namen mit Komma.
+  feedback: {
+    title: 'Feedback',
+    header: ['ID', 'Zeit', 'Nutzer', 'Art', 'Text', 'Geraet', 'App_Stand', 'Status', 'Antwort', 'Antwort_Zeit', 'Ich_auch', 'Geaendert'],
+  },
 }
 
 /** Platzhalter im Blatt "Nutzer" fuer den Zugang mit dem App-Passwort. */

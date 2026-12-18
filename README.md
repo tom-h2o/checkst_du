@@ -23,6 +23,8 @@ Die **Meeting-Challenge** auf der Startseite ist ein Spiel für das wöchentlich
 
 Dazu kommt ein **Zufallsmodus** („Zufälliges Wort zeigen“ auf der Startseite): ein zufälliges Wort zum Stöbern, Antippen deckt Bedeutung, Erklärung und Beispielsatz auf. Jedes Wort erscheint einmal pro Durchgang, der Lernstand bleibt unberührt.
 
+Unter **Einstellungen → Feedback** melden alle Nutzer Verbesserungsvorschläge und Fehler (höchstens 2000 Zeichen). Alle sehen alle Meldungen und können „Ich auch“ antippen; Gerät und Browser sieht nur der Besitzer. Der Besitzer hakt Meldungen ab, antwortet darauf und bekommt bei neuen Meldungen eine Push-Nachricht, wenn die Erinnerung eingeschaltet ist. Löschen darf die meldende Person und der Besitzer; im Blatt „Feedback“ steht die Zeile dann mit Status `gelöscht`. Auf der Startseite weist ein Hinweis auf Neues hin: beim Besitzer auf neue Meldungen, bei allen anderen auf Antworten oder Statusänderungen an ihren eigenen Meldungen. Was schon gesehen wurde, merkt sich jedes Gerät selbst.
+
 Ohne Netz oder ohne Claude lässt sich eine frei formulierte Erklärung nicht beurteilen. Dann zeigt die App die Lösung („Vergleiche selbst“) und du bewertest dich mit Nochmal, Schwer, Gut oder Leicht.
 
 Außerdem: **SM-2** wie in Anki (fällige Karten zuerst, Tageslimit für neue Karten; neue Wörter kommen gemischt statt in der Reihenfolge des Sheets, über die Themen verteilt, je Person und Tag fest, die Gegenrichtung schon erkannter Wörter zuerst), **Statistik** mit Serie, Trefferquote, Aktivität, Ausblick, Themen und Problemwörtern (drei oder mehr Fehler, bis zu drei richtigen Antworten in Folge; „Problemwörter üben“ fragt genau diese Karten ab, auch wenn sie noch nicht fällig sind), **Eselsbrücken** von Claude, **Vorlesen** über die Sprachausgabe des Geräts, **offline nutzbar**, **Erinnerung** per Push und Dark Mode.
@@ -141,6 +143,7 @@ Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Rund
 | **Runden** | Runde, Beginn, Meeting, Ende, Status, Erstes_Untergebracht, Geschlossen, Mitspieler | App (nur zum Nachlesen) |
 | **Challenges** | ID, Runde, Nutzer, Wort_ID, Wort, Status, Gestartet, Erledigt, Optionen, Neu_gezogen, Festgelegt, Neu_gezogen_um | App |
 | **Tipps** | Challenge_ID, Runde, Nutzer, Wort_ID, Wort, Zeit | App |
+| **Feedback** | ID, Zeit, Nutzer, Art, Text, Geraet, App_Stand, Status, Antwort, Antwort_Zeit, Ich_auch, Geaendert | App |
 | **Einstellungen** | Schluessel, Wert | App (Erinnerung, Push-Abos, Wortpool, Meeting-Termin) |
 
 - `Bedeutung` ist die kurze Fassung für Multiple Choice und sollte je Wort eindeutig sein; `Erklaerung` steht auf der Rückseite der Karte.
@@ -187,6 +190,7 @@ api/                 Vercel-Functions
   data.js            GET   Wörter, Lernstand und Verlauf des Nutzers, Mitspieler
   progress.js        POST  Lernstand und Tageswerte speichern
   claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting
+  feedback.js        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
   game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
   push.js, cron.js         Erinnerungen
   _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik, Wochenrechnung,
