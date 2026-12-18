@@ -91,6 +91,51 @@ function buildQueue({ kind, extraNew }) {
 const formatInterval = (days) =>
   days < 30 ? `${days} ${days === 1 ? 'Tag' : 'Tage'}` : `${Math.round(days / 30)} Mon.`
 
+// Erklaerung ueber den Bewertungsknoepfen: die ersten paar Male offen, danach
+// auf Wunsch. Gezaehlt wird je Geraet.
+const HELP_KEY = 'checkstdu.ratingHelp'
+const HELP_TIMES = 3
+
+function readHelpCount() {
+  try {
+    return Number(localStorage.getItem(HELP_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+function RatingHelp({ again, suggested }) {
+  const [open, setOpen] = useState(() => readHelpCount() < HELP_TIMES)
+  const counted = useRef(false) // je Karte nur einmal zaehlen, auch wenn der Effekt doppelt laeuft
+  useEffect(() => {
+    if (counted.current) return
+    counted.current = true
+    try {
+      localStorage.setItem(HELP_KEY, String(readHelpCount() + 1))
+    } catch {
+      // ohne Speicher bleibt die Erklaerung eben offen
+    }
+  }, [])
+  return (
+    <div className="text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-medium text-ink-2">Wann soll das Wort wiederkommen?</p>
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="min-h-9 shrink-0 px-1 font-medium text-accent">
+          {open ? 'Ausblenden' : 'Was heißt das?'}
+        </button>
+      </div>
+      {open && (
+        <p className="mb-1 text-ink-3">
+          Unter jedem Knopf steht, in wie vielen Tagen die Karte wieder drankommt. Wusstest du es sicher, nimm „Gut“ oder
+          „Leicht“ – dann siehst du das Wort seltener. War es knapp, nimm „Schwer“, dann kommt es bald wieder.
+          {again && ' „Nochmal“ fragt es außerdem gleich in dieser Sitzung noch einmal ab.'}
+          {suggested && ' Der hervorgehobene Knopf ist der Vorschlag der App.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function RatingButton({ label, hint, primary, onClick }) {
   return (
     <Button variant={primary ? 'primary' : 'secondary'} className="min-w-0 flex-1 basis-0 flex-col !gap-0 !px-1 py-2" onClick={onClick}>
@@ -369,12 +414,15 @@ export default function Session({ options, onClose, onRestart }) {
           {phase === 'result' && (
             <div className="space-y-2">
               {result.verdict === 'self' ? (
+                <>
+                <RatingHelp again suggested={false} />
                 <div className="flex gap-2">
                   <RatingButton label="Nochmal" hint={intervalFor(QUALITY.again)} onClick={() => rate(QUALITY.again)} />
                   <RatingButton label="Schwer" hint={intervalFor(QUALITY.hard)} onClick={() => rate(QUALITY.hard)} />
                   <RatingButton label="Gut" hint={intervalFor(QUALITY.good)} onClick={() => rate(QUALITY.good)} />
                   <RatingButton label="Leicht" hint={intervalFor(QUALITY.easy)} onClick={() => rate(QUALITY.easy)} />
                 </div>
+                </>
               ) : item.retry || mc ? (
                 <Button className="w-full" onClick={() => rate(defaultQuality)}>
                   Weiter <Icon name="arrow" size={18} />
@@ -391,12 +439,15 @@ export default function Session({ options, onClose, onRestart }) {
                   )}
                 </>
               ) : (
+                <>
+                <RatingHelp again={result.verdict === 'almost'} suggested />
                 <div className="flex gap-2">
                   {result.verdict === 'almost' && <RatingButton label="Nochmal" hint={intervalFor(QUALITY.again)} onClick={() => rate(QUALITY.again)} />}
                   <RatingButton label="Schwer" hint={intervalFor(QUALITY.hard)} primary={result.verdict === 'almost'} onClick={() => rate(QUALITY.hard)} />
                   <RatingButton label="Gut" hint={intervalFor(QUALITY.good)} primary={result.verdict === 'correct'} onClick={() => rate(QUALITY.good)} />
                   {result.verdict === 'correct' && <RatingButton label="Leicht" hint={intervalFor(QUALITY.easy)} onClick={() => rate(QUALITY.easy)} />}
                 </div>
+                </>
               )}
             </div>
           )}
