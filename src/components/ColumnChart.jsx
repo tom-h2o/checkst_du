@@ -8,7 +8,7 @@ import { useState } from 'react'
  * @param {{ data: Array<{ key: string, label: string, value: number, tick?: string }>,
  *           unit: (n: number) => string, title: string, initial?: number }} props
  */
-export default function ColumnChart({ data, unit, title, initial = data.length - 1 }) {
+export default function ColumnChart({ data, unit, title, empty, initial = data.length - 1 }) {
   const [selected, setSelected] = useState(initial)
   const max = Math.max(1, ...data.map((d) => d.value))
   const current = data[Math.min(selected, data.length - 1)]
@@ -22,7 +22,7 @@ export default function ColumnChart({ data, unit, title, initial = data.length -
       </figcaption>
 
       <div
-        className="flex items-end border-b border-line"
+        className="relative flex items-end border-b border-line"
         style={{ height }}
         onPointerLeave={() => setSelected(initial)}
         aria-hidden="true"
@@ -42,6 +42,9 @@ export default function ColumnChart({ data, unit, title, initial = data.length -
             />
           </button>
         ))}
+        {empty && data.every((d) => !d.value) && (
+          <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-ink-3">{empty}</p>
+        )}
       </div>
       <div className="mt-1.5 flex text-xs text-ink-3" aria-hidden="true">
         {data.map((d) => (
@@ -51,6 +54,7 @@ export default function ColumnChart({ data, unit, title, initial = data.length -
         ))}
       </div>
 
+      {empty && data.every((d) => !d.value) && <p className="sr-only">{empty}</p>}
       <table className="sr-only">
         <caption>{title}</caption>
         <tbody>

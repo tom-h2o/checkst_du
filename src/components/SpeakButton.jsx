@@ -27,7 +27,7 @@ export default function SpeakButton({ text, className = '' }) {
       // Fokus bleibt im Eingabefeld, damit die Tastatur offen bleibt.
       onPointerDown={(e) => e.preventDefault()}
       aria-label="Aussprache anhören"
-      className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-3 active:bg-raised ${className}`}
+      className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-3 active:bg-raised ${className}`}
     >
       <Icon name="speaker" size={20} />
     </button>

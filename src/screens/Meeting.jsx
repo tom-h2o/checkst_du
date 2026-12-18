@@ -398,7 +398,7 @@ export default function Meeting({ onClose, initialView }) {
 function ConfirmSheet({ title, text, confirm, busy, onCancel, onConfirm }) {
   return (
     <motion.div
-      className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 px-3"
+      className="fixed inset-0 z-20 flex items-end justify-center bg-black/25 px-3"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -408,7 +408,7 @@ function ConfirmSheet({ title, text, confirm, busy, onCancel, onConfirm }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="pb-safe mb-3 w-full max-w-xl rounded-3xl bg-surface p-5 shadow-card"
+        className="glass glass-strong pb-safe mb-3 w-full max-w-xl rounded-3xl p-5"
         initial={{ y: 40 }}
         animate={{ y: 0 }}
         exit={{ y: 40 }}

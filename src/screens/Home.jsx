@@ -147,23 +147,8 @@ export default function Home({ onStart, onNavigate }) {
         <SyncStatus />
       </header>
 
-      {/* Reihenfolge: zuerst das Spiel, dann Stöbern, dann Lernen. */}
-      {deck.meetingMode && data.vocab.length > 0 && (
-        <MeetingTeaser
-          onOpen={() => onStart({ kind: 'meeting' })}
-          onRules={() => onStart({ kind: 'meeting', view: 'guide' })}
-          onAdmin={() => onStart({ kind: 'meeting', view: 'admin' })}
-        />
-      )}
-
-      {deck.randomMode && data.vocab.length > 0 && (
-        <Section title="Zufallswort" hint="Einfach stöbern – ohne Einfluss auf deinen Lernstand.">
-          <Button variant="secondary" className="w-full" onClick={() => onStart({ kind: 'random' })}>
-            <Icon name="shuffle" size={18} /> Zufälliges Wort zeigen
-          </Button>
-        </Section>
-      )}
-
+      {/* Reihenfolge: zuerst Lernen (die taegliche Aufgabe), dann das
+          Meeting-Spiel, dann Stoebern. Kehrt 4863e4c bewusst um. */}
       {filtering && (
         <button
           type="button"
@@ -178,7 +163,7 @@ export default function Home({ onStart, onNavigate }) {
         </button>
       )}
 
-      <section className="rounded-3xl bg-surface p-6 shadow-card">
+      <section className="rounded-3xl bg-surface p-5 shadow-card">
         {data.vocab.length > 0 && filtered.length === 0 ? (
           <>
             <p className="text-lg font-semibold">Kein Wort passt zum Filter</p>
@@ -227,6 +212,22 @@ export default function Home({ onStart, onNavigate }) {
         <Tile label="Gelernt" value={`${summary.wordsLearned}/${summary.words}`} />
         <Tile label="Trefferquote" value={percent(summary.accuracyWeek)} />
       </div>
+
+      {deck.meetingMode && data.vocab.length > 0 && (
+        <MeetingTeaser
+          onOpen={() => onStart({ kind: 'meeting' })}
+          onRules={() => onStart({ kind: 'meeting', view: 'guide' })}
+          onAdmin={() => onStart({ kind: 'meeting', view: 'admin' })}
+        />
+      )}
+
+      {deck.randomMode && data.vocab.length > 0 && (
+        <Section title="Zufallswort" hint="Einfach stöbern – ohne Einfluss auf deinen Lernstand.">
+          <Button variant="secondary" className="w-full" onClick={() => onStart({ kind: 'random' })}>
+            <Icon name="shuffle" size={18} /> Zufälliges Wort zeigen
+          </Button>
+        </Section>
+      )}
     </div>
   )
 }

@@ -4,6 +4,17 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-18-design',
+    date: '2026-12-18',
+    title: 'Aufgeräumter Start, Milchglas',
+    items: [
+      'Auf der Startseite steht Lernen jetzt ganz oben, das Meeting-Spiel und das Zufallswort darunter.',
+      'Die Leiste unten schwebt jetzt als Milchglas über dem Inhalt.',
+      'Leere Diagramme in der Statistik sagen jetzt, was dort erscheinen wird.',
+      'Der Vorlese-Knopf ist größer und leichter zu treffen.',
+    ],
+  },
+  {
     id: '2026-12-18',
     date: '2026-12-18',
     title: 'Mischen, Problemwörter, fairer Festlegen',

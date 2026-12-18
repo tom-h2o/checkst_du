@@ -141,11 +141,11 @@ export default function Stats({ onStart }) {
       </Section>
 
       <Section title="Aktivität" hint="Abfragen pro Tag, letzte 30 Tage">
-        <ColumnChart data={activity} unit={reviews} title="Abfragen pro Tag" />
+        <ColumnChart data={activity} unit={reviews} title="Abfragen pro Tag" empty="Noch keine Abfragen – sobald du lernst, wächst hier jeden Tag eine Säule." />
       </Section>
 
       <Section title="Ausblick" hint="Fällige Karten in den nächsten 7 Tagen">
-        <ColumnChart data={forecast} unit={cards} title="Fällige Karten pro Tag" initial={0} />
+        <ColumnChart data={forecast} unit={cards} title="Fällige Karten pro Tag" initial={0} empty="In den nächsten 7 Tagen wird nichts fällig. Gelernte Karten tauchen hier wieder auf, wenn sie dran sind." />
       </Section>
 
       <Section title="Lernstufen" hint="Karten in beiden Richtungen">
