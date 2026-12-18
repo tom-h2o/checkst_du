@@ -49,6 +49,15 @@ export const TABS = {
     title: 'Feedback',
     header: ['ID', 'Zeit', 'Nutzer', 'Art', 'Text', 'Geraet', 'App_Stand', 'Status', 'Antwort', 'Antwort_Zeit', 'Ich_auch', 'Geaendert'],
   },
+  // Wortvorschlaege der Mitspieler. Nimmt der Besitzer einen an, steht das Wort
+  // mit neuer ID im Blatt "Jugendwoerter" (Spalte Wort_ID verweist darauf).
+  vorschlaege: {
+    title: 'Vorschlaege',
+    header: [
+      'ID', 'Zeit', 'Nutzer', 'Wort', 'Bedeutung', 'Erklaerung', 'Beispielsatz', 'Beispielsatz_Standarddeutsch',
+      'Thema', 'Hinweis', 'Mit_Claude', 'Status', 'Begruendung', 'Entschieden', 'Wort_ID',
+    ],
+  },
 }
 
 /** Platzhalter im Blatt "Nutzer" fuer den Zugang mit dem App-Passwort. */

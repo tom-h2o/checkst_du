@@ -114,19 +114,24 @@ export async function createFeedback(store, me, input, now = new Date()) {
  * Push an die Geraete des Besitzers. Darf das Melden nie scheitern lassen und
  * nicht lange aufhalten - sonst schickt jemand die Meldung ein zweites Mal ab.
  */
-export async function notifyOwner(store, f, send = sendToAll, limit = 4000) {
+export async function pushOwner(store, message, send = sendToAll, limit = 4000) {
   let timer
   try {
     const settings = await readSettings(store)
-    const short = f.text.length > 80 ? `${f.text.slice(0, 79)}…` : f.text
-    const push = send(store, settings, { title: `Neues Feedback von ${f.user}: ${KINDS[f.kind]}`, body: short })
+    const push = send(store, settings, message)
     const slow = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('Zeitlimit')), limit) })
     await Promise.race([push, slow])
   } catch (err) {
-    console.error('Feedback-Push fehlgeschlagen:', err.message)
+    console.error('Push an den Besitzer fehlgeschlagen:', err.message)
   } finally {
     clearTimeout(timer)
   }
+}
+
+export const shorten = (text, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+export function notifyOwner(store, f, send = sendToAll, limit = 4000) {
+  return pushOwner(store, { title: `Neues Feedback von ${f.user}: ${KINDS[f.kind]}`, body: shorten(f.text) }, send, limit)
 }
 
 /** "Ich auch" an- oder abschalten; nicht bei der eigenen Meldung. */
