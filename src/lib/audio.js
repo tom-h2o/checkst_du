@@ -43,7 +43,7 @@ export const audioSupported = () => typeof Audio !== 'undefined'
 /** Liste der fertigen Dateien vom Server holen und im Hintergrund zwischenspeichern. */
 export async function loadAudio({ precache = true } = {}) {
   try {
-    const res = await api('tts')
+    const res = await api('tts', { timeout: 40000 }) // beim Besitzer erzeugt der Server dabei fehlende Dateien
     enabled = Boolean(res.enabled)
     if (!enabled) return
     for (const [text, url] of Object.entries(res.audio || {})) urls.set(text, url)
