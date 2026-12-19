@@ -9,6 +9,8 @@ import { STAGES, cardStage, searchWords, stageOf } from '../lib/dictionary.js'
 import { cardKey } from '../lib/session.js'
 import { formatDay } from '../lib/dates.js'
 import { Icon, Section, Segmented } from '../components/ui.jsx'
+
+const SAFE_TOP = 'max(env(safe-area-inset-top), 0.75rem)' // wie .pt-safe
 import FlashCard from '../components/FlashCard.jsx'
 
 const STAGE_TONE = {
@@ -109,13 +111,17 @@ export default function Words({ footer, header }) {
 
   return (
     <div className="space-y-4 pb-2">
+      {/* Deckt beim Scrollen den Bereich unter der Statusleiste ab (den oberen
+          Innenabstand der Seite), damit die Liste nicht ueber der Suche durchscheint. */}
+      <div aria-hidden="true" className="sticky z-20 -mx-5 bg-bg" style={{ top: `calc(-1 * ${SAFE_TOP})`, height: SAFE_TOP, marginTop: `calc(-1 * ${SAFE_TOP})`, marginBottom: `calc(-1 * ${SAFE_TOP})` }} />
       <header className="pt-2">
         <h1 className="font-serif text-3xl font-semibold tracking-tight">Wörter</h1>
         <p className="text-sm text-ink-3">{vocab.length} Wörter zum Nachschlagen</p>
         {header}
       </header>
 
-      <div className="space-y-3">
+      {/* Suche und Filter bleiben beim Scrollen oben stehen. */}
+      <div className="sticky top-0 z-10 -mx-5 space-y-3 bg-bg px-5 pt-1 pb-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-bg after:to-transparent">
         <label className="relative block">
           <span className="sr-only">Wort suchen</span>
           <input
