@@ -55,12 +55,37 @@ export function reminderConfig(settings) {
   }
 }
 
+/**
+ * Push-Dienste der Browser (Chrome/Android, Apple, Firefox, Edge). Der Server
+ * schickt Anfragen an die Adresse aus dem Abo - andere nimmt er nicht an.
+ */
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/
+
+/** Prueft ein Abo aus einer Anfrage und behaelt nur, was zum Senden noetig ist; sonst null. */
+export function cleanSubscription(input) {
+  const { endpoint, keys } = input ?? {}
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !URL.canParse(endpoint)) return null
+  const url = new URL(endpoint)
+  if (url.protocol !== 'https:' || url.port || !PUSH_HOSTS.test(url.hostname)) return null
+  const { p256dh, auth } = keys ?? {}
+  if (![p256dh, auth].every((k) => typeof k === 'string' && k.length > 0 && k.length <= 200)) return null
+  return { endpoint, keys: { p256dh, auth } }
+}
+
+/** Das gespeicherte Abo eines Geraets mit Besitzer und Schaltern, oder null. */
+export const deviceOf = (settings, endpoint) => subscriptions(settings).find((s) => s.key === subscriptionKey(String(endpoint ?? ''))) ?? null
+
+/** Gehoert das Abo dieser Person? */
+export const ownsDevice = (device, me) => (device.owner ? me.owner : device.user === me.name)
+
 function subscriptions(settings) {
   const list = []
   for (const [key, { value }] of settings) {
     if (!key.startsWith(SUB_PREFIX) || !value) continue
     try {
-      list.push({ key, subscription: JSON.parse(value) })
+      // Aeltere Eintraege nennen niemanden: Damals gab es Push nur fuer den Besitzer.
+      const { user = '', owner = !user, game = true, ...subscription } = JSON.parse(value)
+      list.push({ key, user, owner, game, subscription })
     } catch {
       // unlesbarer Eintrag - ignorieren
     }
@@ -81,18 +106,21 @@ export function localNow(tz, now = new Date()) {
   return { date, hour }
 }
 
-/** Sendet an alle Geraete; abgelaufene Abos werden aus dem Sheet entfernt. */
-export async function sendToAll(store, settings, message) {
+/** Lern-Erinnerung, Feedback und Wortvorschlaege gehen nur an die Geraete des Besitzers. */
+export const sendToOwner = (store, settings, message) => sendPush(store, settings, message, (device) => device.owner)
+
+/** Sendet an die ausgewaehlten Geraete; abgelaufene Abos werden aus dem Sheet entfernt. */
+export async function sendPush(store, settings, message, wanted) {
   const keys = vapid()
   if (!keys) return { sent: 0, failed: 0, reason: 'vapid_missing' }
-  const subs = subscriptions(settings)
+  const subs = subscriptions(settings).filter(wanted)
   let sent = 0
   let failed = 0
   const expired = {}
   await Promise.all(
     subs.map(async ({ key, subscription }) => {
       try {
-        await sendNotification(subscription, JSON.stringify(message), { vapidDetails: keys, TTL: 6 * 3600 })
+        await sendNotification(subscription, JSON.stringify(message), { vapidDetails: keys, TTL: message.ttl ?? 6 * 3600, timeout: 5000 })
         sent++
       } catch (err) {
         failed++

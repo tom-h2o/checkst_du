@@ -14,10 +14,22 @@ function keyToBytes(base64url) {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 }
 
-export const reminderStatus = () => api('push')
+const post = (body) => api('push', { method: 'POST', body })
 
-export async function enableReminder(hour) {
-  const info = await reminderStatus()
+async function currentSubscription() {
+  const registration = await navigator.serviceWorker?.getRegistration()
+  return (await registration?.pushManager?.getSubscription()) ?? null
+}
+
+/** Stand auf dem Server: Lern-Erinnerung (Besitzer) und ob dieses Geraet Spiel-Nachrichten bekommt. */
+export async function pushStatus() {
+  const subscription = await currentSubscription().catch(() => null)
+  return subscription ? post({ device: subscription.endpoint }) : api('push')
+}
+
+/** Holt die Erlaubnis ein und meldet das Geraet beim Push-Dienst an. */
+async function subscribe() {
+  const info = await api('push')
   if (!info.available) throw new Error('Auf dem Server fehlen die VAPID-Schlüssel (siehe README).')
   if ((await Notification.requestPermission()) !== 'granted') {
     throw new Error('Benachrichtigungen sind für diese App nicht erlaubt.')
@@ -29,24 +41,27 @@ export async function enableReminder(hour) {
       userVisibleOnly: true,
       applicationServerKey: keyToBytes(info.publicKey),
     }))
-  return api('push', {
-    method: 'POST',
-    body: {
-      enabled: true,
-      hour,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      subscription: subscription.toJSON(),
-    },
-  })
+  return subscription.toJSON()
 }
 
-export async function disableReminder() {
-  const registration = await navigator.serviceWorker.getRegistration()
-  const subscription = await registration?.pushManager.getSubscription()
-  await subscription?.unsubscribe()
-  return api('push', { method: 'POST', body: { enabled: false, unsubscribe: subscription?.endpoint } })
+export const enableReminder = async (hour) =>
+  post({ enabled: true, hour, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, subscription: await subscribe() })
+
+/** Das Geraet bleibt angemeldet - es kann weiter Spiel-Nachrichten bekommen. */
+export const disableReminder = async () => post({ enabled: false, device: (await currentSubscription())?.endpoint })
+
+export const setGamePush = async (on) => {
+  if (on) return post({ subscription: await subscribe(), game: true })
+  const subscription = await currentSubscription()
+  return subscription ? post({ subscription: subscription.toJSON(), game: false }) : api('push')
 }
 
-export const setReminderHour = (hour) => api('push', { method: 'POST', body: { hour } })
+export const setReminderHour = async (hour) => post({ hour, device: (await currentSubscription())?.endpoint })
 
-export const sendTestReminder = () => api('push', { method: 'POST', body: { test: true } })
+export const sendTestPush = async () => post({ test: true, device: (await currentSubscription())?.endpoint })
+
+/**
+ * Beim Abmelden: Dieses Geraet soll keine Nachrichten fuer die bisherige
+ * Person mehr bekommen. Der Server raeumt das ungueltige Abo beim naechsten Senden weg.
+ */
+export const forgetDevice = () => currentSubscription().then((s) => s?.unsubscribe()).catch(() => {})

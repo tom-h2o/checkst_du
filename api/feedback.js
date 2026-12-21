@@ -8,7 +8,7 @@
 // Die Antwort ist immer die neue Liste.
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { ensureSchema } from './_lib/schema.js'
+import { withSchema } from './_lib/schema.js'
 import {
   createFeedback, deleteFeedback, feedbackView, loadFeedback, setDone, setReply, toggleVote,
 } from './_lib/feedback.js'
@@ -39,13 +39,11 @@ export async function feedbackAction(store, me, b) {
 export default endpoint({
   async GET(req) {
     const store = getStore()
-    await ensureSchema(store)
-    return { items: feedbackView(await loadFeedback(store), req.user) }
+    return withSchema(store, async () => ({ items: feedbackView(await loadFeedback(store), req.user) }))
   },
 
   async POST(req) {
     const store = getStore()
-    await ensureSchema(store)
-    return feedbackAction(store, req.user, body(req))
+    return withSchema(store, () => feedbackAction(store, req.user, body(req)))
   },
 })

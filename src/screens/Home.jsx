@@ -7,6 +7,7 @@ import { formatDay, today } from '../lib/dates.js'
 import { buildVocabQueue } from '../lib/session.js'
 import { summarize } from '../lib/stats.js'
 import { Button, Icon, Section, Spinner, percent } from '../components/ui.jsx'
+import SecretWord from '../components/SecretWord.jsx'
 import { InstallBanner } from '../components/InstallHint.jsx'
 
 function SyncStatus() {
@@ -70,7 +71,11 @@ function MeetingTeaser({ onOpen, onRules, onAdmin }) {
   const badges = roundBadges(game, now, { compact: true })
   return (
     <Section title="Meeting-Challenge" hint={hint}>
-      {mine && <p className="-mt-1 mb-4 font-serif text-3xl font-semibold tracking-tight">{mine.word}</p>}
+      {mine && (
+        <SecretWord className="-mt-1 mb-4">
+          <p className="font-serif text-3xl font-semibold tracking-tight break-words" lang="de">{mine.word}</p>
+        </SecretWord>
+      )}
       {badges.length > 0 && (
         <ul className="mb-4 flex flex-wrap gap-1.5">
           {badges.map((b) => (

@@ -69,7 +69,7 @@ Claude läuft standardmäßig mit `claude-sonnet-5-5`; mit `ANTHROPIC_MODEL=clau
 
 Die Vercel-Adresse in Safari öffnen, **Teilen → Zum Home-Bildschirm**. Danach die App vom Home-Bildschirm starten und anmelden.
 
-### 4. Erinnerungen (optional)
+### 4. Push-Nachrichten (optional)
 
 Push funktioniert auf dem iPhone nur in der installierten App (ab iOS 16.4).
 
@@ -85,12 +85,15 @@ Push funktioniert auf dem iPhone nur in der installierten App (ab iOS 16.4).
    | --- | --- |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | das Schlüsselpaar |
    | `VAPID_SUBJECT` | `mailto:` plus deine E-Mail-Adresse |
-   | `CRON_SECRET` | langes, zufälliges Geheimnis |
+   | `CRON_SECRET` | langes, zufälliges Geheimnis (nur für den Ersatzweg unten) |
 
-3. Im GitHub-Repository unter **Settings → Secrets and variables → Actions** anlegen: Variable `APP_URL` (die Vercel-Adresse ohne Schrägstrich am Ende) und Secret `CRON_SECRET` (derselbe Wert wie in Vercel).
-4. In der App unter **Einstellungen → Erinnerung** einschalten und die Stunde wählen. Erinnerungen gibt es nur für den Besitzer.
+3. In der App unter **Einstellungen → Benachrichtigungen** einschalten:
+   - **Meeting-Spiel** (alle, je Gerät): wenn das erste Wort untergebracht ist und wenn die Runde aufgelöst ist. Die Nachrichten nennen nie ein Wort (`api/_lib/announce.js`).
+   - **Tägliche Lern-Erinnerung** (nur der Besitzer): zur gewählten Stunde, höchstens einmal am Tag, und nur wenn etwas fällig ist oder neue Wörter warten.
 
-Der Workflow `.github/workflows/erinnerung.yml` ruft stündlich `/api/cron` auf. Verschickt wird höchstens einmal am Tag, und nur wenn etwas fällig ist oder neue Wörter warten.
+Den Takt gibt [Vercel Schedules](https://vercel.com/docs/schedules) vor: Der Zeitplan `takt` in `vercel.json` ruft alle 15 Minuten die nicht öffentliche Funktion `api/tick.js` auf (Hobby: Start bis zu 15 Minuten versetzt, rund 3 000 von 5 000 Läufen im Monat). Läuft der Countdown einer Runde ab, meldet die App das schon vorher, sobald jemand sie offen hat.
+
+**Ersatzweg:** Vercel Schedules ist noch eine Beta. `.github/workflows/erinnerung.yml` stößt dieselbe Arbeit über `/api/cron` an; GitHub startet den Workflow aber oft nur wenige Male am Tag. Dafür in Vercel `CRON_SECRET` setzen (siehe Tabelle) und im GitHub-Repository unter **Settings → Secrets and variables → Actions** anlegen: Variable `APP_URL` (die Vercel-Adresse ohne Schrägstrich am Ende) und Secret `CRON_SECRET` (derselbe Wert wie in Vercel).
 
 ### 5. Aussprache mit Google-Stimme (optional)
 
@@ -115,7 +118,7 @@ Die Dateien entstehen von selbst: für alle Wörter, die noch keine haben, sobal
 Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten. Du selbst meldest dich mit dem `APP_PASSWORD` aus Vercel an. Im Blatt „Nutzer“ steht deine Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) und dem Namen „Ich“ – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen. Von Hand eingetragene Codes funktionieren weiterhin (mindestens sechs Zeichen, eindeutig). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
 
 - Lernstand und Verlauf aller stehen in den gemeinsamen Blättern „Lernstand“ und „Verlauf“; die Spalte `Nutzer` nennt, wem eine Zeile gehört. Wortliste, Runden, Challenges und Tipps sind ohnehin gemeinsam.
-- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller – und die geheimen Wörter der laufenden Runde. Nimm zufällige Codes, keine Reihe wie `team1`, `team2`: Wer einen fremden Code errät, sieht das Wort dieser Person. Erinnerungen per Push gibt es nur für dich.
+- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller – und die geheimen Wörter der laufenden Runde. Nimm zufällige Codes, keine Reihe wie `team1`, `team2`: Wer einen fremden Code errät, sieht das Wort dieser Person. Die Lern-Erinnerung gibt es nur für dich, Spiel-Nachrichten für alle.
 
 **Das Meeting-Spiel** läuft in Wochenrunden:
 
@@ -126,6 +129,8 @@ Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten.
 5. **Das erste „Untergebracht“ sperrt Ziehen und Neuziehen** und startet **90 Minuten Countdown**. Wer schon gezogen hat, darf sich bis zum Schluss noch auf eins seiner drei Wörter festlegen; wer noch nicht gezogen hat, spielt in dieser Runde nicht mit. Die App sagt in der Auswahl und in der Übersicht, warum und wie lange noch.
 6. Getippt wird, sobald jemand ein Wort festgelegt hat; der Tipp lässt sich bis zum Schluss der Runde ändern. **Jeder richtige Tipp bringt 1 Punkt.** Tippen darf auch, wer selbst kein Wort hat. Zur Auswahl stehen die Wörter des gemeinsamen Wortpools.
 7. **Schluss** ist nach dem Countdown, spätestens am Freitag um 16 Uhr – oder sofort, sobald alle Mitspieler (alle mit Wort, mindestens zwei) abgehakt und aufeinander getippt haben und niemand mehr eine offene Auswahl hat; vor dem Tipp, der die Runde schließt, warnt die App. Wer dann nicht abgehakt hat, hat „nicht geschafft“. Erst jetzt erscheinen Wörter, Treffer, Fehltipps und Punkte unter „Aufgelöst“ und in der Rangliste.
+
+Die neueste **Auflösung** zeigt die App beim Öffnen des Spiels einmal je Gerät als kleine Show: Karte für Karte aufdecken, am Ende das Siegerpodest (`src/components/Reveal.jsx`). Das eigene geheime Wort steht auf der Startseite und in der Übersicht **verdeckt**; gedrückt halten zeigt es (`src/components/SecretWord.jsx`).
 
 Auf der Startseite führt **„Zum Spiel“** immer in die Meeting-Übersicht – in jeder Phase der Runde. Gezogen, abgehakt und getippt wird erst dort; ob etwas ansteht, zeigen der Hinweistext und die Hervorhebung des Knopfs (`teaserState` in `src/lib/meeting.js`).
 
@@ -203,14 +208,15 @@ npm test
 
 ```
 api/                 Vercel-Functions
-  data.js            GET   Wörter, Lernstand und Verlauf des Nutzers, Mitspieler
+  data.js            GET   alles für den App-Start mit einer Leseanfrage (Google erlaubt 60 je Minute für alle)
   progress.js        POST  Lernstand und Tageswerte speichern
   claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting,
                            Wortvorschlag ausfüllen
   proposals.js       GET/POST Wortvorschläge (vorschlagen, zurückziehen, annehmen, ablehnen)
   feedback.js        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
   game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
-  push.js, cron.js         Erinnerungen; cron.js erzeugt außerdem fehlende Aussprache-Dateien
+  push.js                  Push-Abos der Geräte, Schalter für Spiel-Nachrichten und Lern-Erinnerung
+  tick.js, cron.js         regelmäßige Arbeit: Erinnerung, Auflösung melden, fehlende Aussprache-Dateien
   tts.js             GET/POST Aussprache als MP3 (Google Text-to-Speech, gespeichert in Vercel Blob)
   _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik, Wochenrechnung,
                            Test-Sheet, Startliste Jugendwörter

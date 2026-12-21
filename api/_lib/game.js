@@ -100,28 +100,35 @@ function latestTips(tips) {
   return [...map.values()]
 }
 
+/** Was das Spiel aus dem Sheet liest; /api/data holt es zusammen mit allem anderen. */
+export const GAME_RANGES = [
+  { tab: TABS.challenges.title, range: 'A1:L' },
+  { tab: TABS.tipps.title, range: 'A1:F' },
+  { tab: TABS.einstellungen.title, range: 'A2:B' },
+  { tab: TABS.nutzer.title, range: 'A2:B' },
+  { tab: TABS.runden.title, range: dataRange(TABS.runden) },
+]
+
 /**
  * Liest alles, was das Spiel braucht, mit einem Abruf. Ein Sheet aus einer
  * aelteren Version (ohne Spalte "Runde") wird vorher auf den Stand gebracht.
  */
 export async function loadGame(store, { words = false } = {}) {
-  const ranges = [
-    { tab: TABS.challenges.title, range: 'A1:L' },
-    { tab: TABS.tipps.title, range: 'A1:F' },
-    { tab: TABS.einstellungen.title, range: 'A2:B' },
-    { tab: TABS.nutzer.title, range: 'A2:B' },
-    { tab: TABS.runden.title, range: dataRange(TABS.runden) },
-    ...(words ? [{ tab: TABS.woerter.title, range: dataRange(TABS.woerter) }] : []),
-  ]
+  const ranges = [...GAME_RANGES, ...(words ? [{ tab: TABS.woerter.title, range: dataRange(TABS.woerter) }] : [])]
   let data = await store.read(ranges)
   if (str(data[0][0]?.[1]) !== TABS.challenges.header[1]) {
     await ensureSchema(store)
     data = await store.read(ranges)
   }
-  const [challenges, tips, settingRows, users, rounds, vocab = []] = data
+  const challenges = data[0]
   // Neuere Spalten (z. B. "Festgelegt") in der Kopfzeile ergaenzen; die Daten bleiben.
   const header = TABS.challenges.header
   if (str(challenges[0]?.[header.length - 1]) !== header.at(-1)) await store.write([{ tab: TABS.challenges.title, row: 1, values: [header] }])
+  return parseGame(data)
+}
+
+/** Spielstand aus den gelesenen Zeilen (Reihenfolge wie GAME_RANGES, danach ggf. die Woerter). */
+export function parseGame([challenges, tips, settingRows, users, rounds, vocab = []]) {
   const settings = settingsFromRows(settingRows)
   const json = (key) => {
     try {
@@ -313,6 +320,8 @@ export function gameView(ev, me) {
       id: r.id,
       trial: Boolean(r.trial),
       date: dayOf(new Date(r.closedAt)),
+      // Erkennungszeichen der Aufloesung: eine neu gestartete Runde bekommt eine neue
+      closedAt: iso(r.closedAt),
       entries: r.parts.map((c) => ({
         player: c.player,
         word: c.word,

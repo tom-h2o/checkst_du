@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
 import { TABS, dataRange } from './schema.js'
 import { stamp } from './rounds.js'
-import { readSettings, sendToAll } from './push.js'
+import { readSettings, sendToOwner } from './push.js'
 
 const TAB = TABS.feedback
 export const KINDS = { idea: 'Verbesserung', bug: 'Fehler' }
@@ -42,9 +42,11 @@ const feedbackToRow = (f) => [
 
 export async function loadFeedback(store) {
   const [rows] = await store.read([{ tab: TAB.title, range: dataRange(TAB) }])
-  // Zeile im Sheet: Kopfzeile ist 1, Daten beginnen bei 2.
-  return rows.map((r, i) => feedbackFromRow(r, i + 2)).filter((f) => f.id)
+  return feedbackFromRows(rows)
 }
+
+/** Datenzeilen (ohne Kopfzeile) -> Meldungen; im Sheet beginnen sie bei Zeile 2. */
+export const feedbackFromRows = (rows) => rows.map((r, i) => feedbackFromRow(r, i + 2)).filter((f) => f.id)
 
 /**
  * Was ein Nutzer sieht: alles ausser Geloeschtem, offene zuerst, darin die
@@ -114,7 +116,7 @@ export async function createFeedback(store, me, input, now = new Date()) {
  * Push an die Geraete des Besitzers. Darf das Melden nie scheitern lassen und
  * nicht lange aufhalten - sonst schickt jemand die Meldung ein zweites Mal ab.
  */
-export async function pushOwner(store, message, send = sendToAll, limit = 4000) {
+export async function pushOwner(store, message, send = sendToOwner, limit = 4000) {
   let timer
   try {
     const settings = await readSettings(store)
@@ -130,7 +132,7 @@ export async function pushOwner(store, message, send = sendToAll, limit = 4000) 
 
 export const shorten = (text, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
-export function notifyOwner(store, f, send = sendToAll, limit = 4000) {
+export function notifyOwner(store, f, send = sendToOwner, limit = 4000) {
   return pushOwner(store, { title: `Neues Feedback von ${f.user}: ${KINDS[f.kind]}`, body: shorten(f.text) }, send, limit)
 }
 

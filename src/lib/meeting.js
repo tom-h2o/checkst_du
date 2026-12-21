@@ -159,6 +159,54 @@ export function teaserState(game) {
   }
   if (missing > 0) return { hint: missing === 1 ? 'Ein Tipp fehlt noch.' : `${missing} Tipps fehlen noch.`, urgent: true }
   if (round.phase === 'countdown') return { hint: 'Jemand hat sein Wort schon untergebracht – jetzt werden nur noch Tipps abgegeben.', urgent: false }
-  if (round.phase === 'closed') return { hint: 'Runde aufgelöst – schau dir an, wer was gesagt hat.', urgent: false }
+  if (round.phase === 'closed') return { hint: 'Runde aufgelöst – schau dir an, wer was gesagt hat.', urgent: Boolean(unseenReveal(game)) }
   return { hint: 'Schau dir an, wer schon ein Wort hat.', urgent: false }
+}
+
+/** Punkte einer aufgeloesten Runde je Person (wie auf dem Server gezaehlt), beste zuerst. */
+export function roundScores(round, points) {
+  const scores = new Map()
+  const add = (name, n) => scores.set(name, (scores.get(name) ?? 0) + n)
+  for (const e of round.entries) {
+    add(e.player, e.said ? points.placed : 0)
+    for (const t of e.tips) add(t.player, e.said && t.correct ? points.spotted : 0)
+  }
+  const list = [...scores].map(([name, score]) => ({ name, score }))
+  return list
+    .map((p) => ({ ...p, rank: list.filter((o) => o.score > p.score).length + 1 }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'de'))
+}
+
+/** Reihenfolge der Aufloesung: erst wer es nicht geschafft hat, zuletzt wer am wenigsten erkannt wurde. */
+export function revealOrder(entries) {
+  const spotted = (e) => e.tips.filter((t) => t.correct).length
+  return [...entries].sort((a, b) => a.said - b.said || spotted(b) - spotted(a))
+}
+
+/** Kennung einer Aufloesung: Eine neu gestartete Runde wird noch einmal gezeigt. */
+export const revealKey = (round) => (round?.closedAt ? `${round.id}|${round.closedAt}` : null)
+
+const REVEAL_KEY = 'checkstdu.revealSeen'
+const REVEAL_DAYS = 7
+let closedReveal = null // auch ohne beschreibbaren Speicher nicht zweimal zeigen
+
+/** Aufloesung, die dieses Geraet noch nicht gezeigt hat (hoechstens eine Woche alt), sonst null. */
+export function unseenReveal(game, now = Date.now()) {
+  const latest = game?.feed?.[0]
+  const key = revealKey(latest)
+  if (!key || now - Date.parse(latest.closedAt) > REVEAL_DAYS * 86_400_000) return null
+  try {
+    return localStorage.getItem(REVEAL_KEY) === key || closedReveal === key ? null : latest
+  } catch {
+    return null
+  }
+}
+
+export function markRevealSeen(round) {
+  closedReveal = revealKey(round)
+  try {
+    localStorage.setItem(REVEAL_KEY, revealKey(round) ?? '')
+  } catch {
+    // Speicher gesperrt - unseenReveal zeigt dann nichts von selbst.
+  }
 }

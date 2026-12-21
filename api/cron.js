@@ -1,13 +1,17 @@
-// GET /api/cron - wird stuendlich von aussen aufgerufen (siehe README) und
+// GET /api/cron - Ersatzweg fuer api/tick.js: laesst sich von aussen aufrufen
+// (siehe README), falls der Zeitplan von Vercel ausfaellt. Beide erledigen
+// dieselbe Arbeit (runJobs); doppelte Aufrufe schaden nicht. runReminder
 // verschickt hoechstens einmal pro Tag die Lern-Erinnerung, sobald die
 // eingestellte Stunde erreicht ist und es etwas zu lernen gibt. Ausserdem
 // erzeugt er fehlende Aussprache-Dateien fuer neue Woerter (api/_lib/tts.js).
 import { HttpError, endpoint, sameSecret } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { ensureSchema } from './_lib/schema.js'
+import { withSchema } from './_lib/schema.js'
+import { announceRounds } from './_lib/announce.js'
+import { evaluate, loadGame } from './_lib/game.js'
 import { audioConfigured, syncAudio } from './_lib/tts.js'
 import {
-  localNow, readSettings, reminderConfig, sendToAll, workload, writeSettings,
+  localNow, readSettings, reminderConfig, sendToOwner, workload, writeSettings,
 } from './_lib/push.js'
 
 function cronAuth(req) {
@@ -35,21 +39,31 @@ export async function runReminder(store, now = new Date(), { title = 'Checkst du
     due > 0
       ? `${due} ${due === 1 ? 'Karte ist' : 'Karten sind'} fällig. Fünf Minuten reichen.`
       : 'Neue Wörter warten auf dich.'
-  const result = await sendToAll(store, settings, { title, body: text })
+  const result = await sendToOwner(store, settings, { title, body: text, tag: 'lernen' })
   if (result.sent > 0) await writeSettings(store, settings, { erinnerung_zuletzt: date })
   return result
+}
+
+const failed = (err) => {
+  console.error(err)
+  return { error: String(err.message || err) }
+}
+
+/**
+ * Alles, was regelmaessig ansteht. Die Teile sind unabhaengig: Scheitert
+ * einer, laufen die anderen trotzdem.
+ */
+export async function runJobs(store, { now = new Date(), audio = true } = {}) {
+  const game = await withSchema(store, async () => announceRounds(store, evaluate(await loadGame(store), now))).catch(failed)
+  const reminder = await runReminder(store, now).catch(failed)
+  const sound = audio && audioConfigured() ? await syncAudio(store).catch(failed) : { skipped: true }
+  return { ...reminder, game, audio: sound }
 }
 
 export default endpoint(
   {
     async GET() {
-      const store = getStore()
-      await ensureSchema(store)
-      const reminder = await runReminder(store)
-      // Danach fehlende Aussprache-Dateien erzeugen; ein Fehler dort darf die Erinnerung nicht stoeren.
-      let audio = { skipped: true }
-      if (audioConfigured()) audio = await syncAudio(store).catch((err) => ({ error: String(err.message || err) }))
-      return { ...reminder, audio }
+      return runJobs(getStore())
     },
   },
   { auth: cronAuth },

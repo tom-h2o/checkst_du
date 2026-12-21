@@ -4,6 +4,17 @@
 // sein und darf sich nicht mehr aendern (danach richtet sich "gelesen").
 export const NEWS = [
   {
+    id: '2026-12-21-aufloesung',
+    date: '2026-12-21',
+    title: 'Auflösung, Nachrichten, verdecktes Wort',
+    items: [
+      'Ist eine Runde vorbei, deckt ihr im Meeting-Spiel ein Wort nach dem anderen auf – mit Punkten und Siegerpodest.',
+      'Neu für alle: Push-Nachrichten zum Spiel. Du erfährst, wenn das erste Wort untergebracht ist und wenn die Runde aufgelöst ist. Einschalten unter Einstellungen → Benachrichtigungen.',
+      'Dein geheimes Wort ist jetzt verdeckt. Halte es gedrückt, um es zu lesen – so liest im Meeting niemand mit.',
+      'Die App startet zuverlässiger, wenn alle sie gleichzeitig öffnen.',
+    ],
+  },
+  {
     id: '2026-12-18-aussprache',
     date: '2026-12-18',
     title: 'Neue Stimme, auch bei stummem iPhone',

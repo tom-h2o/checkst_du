@@ -71,7 +71,8 @@ function createGoogleStore() {
   // Google begrenzt die Anfragen pro Minute. Eine abgewiesene Anfrage (429) wurde
   // nicht ausgefuehrt und laesst sich gefahrlos wiederholen; bei Serverfehlern
   // gilt das nur fuers Lesen - ein Anhaengen koennte sonst doppelt ankommen.
-  const RETRY_WAIT = [400, 1200]
+  // Die Wartezeit streut, damit gleichzeitig Abgewiesene nicht gleichzeitig wiederkommen.
+  const RETRY_WAIT = [500, 1500, 4000]
 
   async function call(path, { method = 'GET', body } = {}) {
     for (let attempt = 0; ; attempt++) {
@@ -87,8 +88,12 @@ function createGoogleStore() {
       if (res.ok) return json
       const retry = res.status === 429 || (method === 'GET' && res.status >= 500)
       if (retry && attempt < RETRY_WAIT.length) {
-        await new Promise((done) => setTimeout(done, RETRY_WAIT[attempt]))
+        await new Promise((done) => setTimeout(done, RETRY_WAIT[attempt] * (1 + Math.random())))
         continue
+      }
+      if (res.status === 429) {
+        console.error('Google Sheets: Limit erreicht', json.error?.message || '')
+        throw Object.assign(new Error('Gerade sind viele gleichzeitig in der App. Versuch es in einer Minute noch einmal.'), { status: 429 })
       }
       const err = new Error(`Google Sheets ${res.status}: ${json.error?.message || res.statusText}`)
       err.status = res.status

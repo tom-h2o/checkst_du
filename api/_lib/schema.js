@@ -1,5 +1,6 @@
 // Aufbau des Google Sheets: Wortliste, Nutzer, Lernstand aller Nutzer und die
 // Blaetter des Meeting-Spiels. Aeltere Sheets werden hier auf den Stand gebracht.
+import { HttpError } from './http.js'
 import { usersFromRows } from './users.js'
 import { AEHNLICH_ZU, JUGENDWOERTER, NEU_IN_V2 } from './jugendwoerter.js'
 
@@ -170,6 +171,33 @@ async function dropEmptyDefaultTab(store, existing) {
   if (!tab) return
   const [rows] = await store.read([{ tab: tab.title, range: 'A1:Z' }])
   if (!rows.some(filled)) await store.deleteTabs([tab.id])
+}
+
+/**
+ * Sind alle Blaetter auf dem Stand dieser Version? Geprueft an denselben
+ * Spalten wie in ensureSchema - aber aus Kopfzeilen, die ohnehin gelesen wurden.
+ * @param {Record<string, unknown[]>} headers  Schluessel aus TABS -> Kopfzeile
+ */
+export function schemaCurrent(headers) {
+  const has = (key, i) => cell(headers[key], i) === TABS[key].header[i]
+  return has('woerter', TABS.woerter.header.length - 1) && has('lernstand', USER_COLUMN.lernstand) &&
+    has('verlauf', USER_COLUMN.verlauf) && has('challenges', 1) && has('tipps', 1)
+}
+
+/**
+ * Fuehrt `run` direkt aus und prueft den Aufbau des Sheets nur, wenn das
+ * scheitert (z. B. fehlt ein Blatt); dann wird einmal wiederholt. Google
+ * erlaubt der App nur 60 Leseanfragen je Minute, zusammen fuer alle Nutzer -
+ * eine Pruefung vor jedem Abruf kostet zwei davon.
+ */
+export async function withSchema(store, run) {
+  try {
+    return await run()
+  } catch (err) {
+    // Beim Limit von Google (429) wuerde die Pruefung alles nur schlimmer machen.
+    if (err instanceof HttpError || err.status === 429 || (await ensureSchema(store)).length === 0) throw err
+    return run()
+  }
 }
 
 /** Startinhalte fuer neu angelegte Blaetter. */

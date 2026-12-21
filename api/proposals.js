@@ -8,7 +8,7 @@
 // Die Antwort ist immer die neue Liste; nach create/accept steht die Wort-ID in "wordId".
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { ensureSchema } from './_lib/schema.js'
+import { withSchema } from './_lib/schema.js'
 import { audioConfigured, audioForWord } from './_lib/tts.js'
 import { acceptProposal, createProposal, loadProposals, rejectProposal, withdrawProposal } from './_lib/proposals.js'
 
@@ -38,13 +38,11 @@ export async function proposalAction(store, me, b) {
 export default endpoint({
   async GET(req) {
     const store = getStore()
-    await ensureSchema(store)
-    return { items: await loadProposals(store, req.user) }
+    return withSchema(store, async () => ({ items: await loadProposals(store, req.user) }))
   },
 
   async POST(req) {
     const store = getStore()
-    await ensureSchema(store)
-    return proposalAction(store, req.user, body(req))
+    return withSchema(store, () => proposalAction(store, req.user, body(req)))
   },
 })

@@ -4,12 +4,14 @@ import { claude } from '../lib/api.js'
 import { formatDay } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
 import { normalize } from '../lib/grade.js'
-import { meetingPool, meetingStats, minutesLeft, monthName, rankOf, roundBadges } from '../lib/meeting.js'
+import { markRevealSeen, meetingPool, meetingStats, minutesLeft, monthName, rankOf, revealKey, roundBadges, unseenReveal } from '../lib/meeting.js'
 import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
 import RoundLog from '../components/RoundLog.jsx'
+import SecretWord from '../components/SecretWord.jsx'
+import Reveal from '../components/Reveal.jsx'
 import MeetingAdmin from '../components/MeetingAdmin.jsx'
 import MeetingRules from './MeetingRules.jsx'
 import MeetingGuide, { guideSeen } from './MeetingGuide.jsx'
@@ -56,12 +58,13 @@ export default function Meeting({ onClose, initialView }) {
   // Beim ersten Oeffnen zeigt das Spiel seine Kurzanleitung. Die Verwaltung gibt es nur fuer den Besitzer.
   const [view, setView] = useState(() => (initialView === 'admin' && !owner ? 'hub' : initialView) ?? (guideSeen() ? 'hub' : 'guide')) // hub | draw | challenge | tip | outcome | rules | guide | admin
   const [targetId, setTargetId] = useState(null) // Challenge eines Kollegen, auf die getippt wird
-  const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { term, done }
+  const [outcome, setOutcome] = useState(null) // nach dem Abhaken: { done }
   const [picked, setPicked] = useState(null) // gezogenes Wort, das noch bestaetigt werden muss
   const [confirmResolve, setConfirmResolve] = useState(null) // true = untergebracht, false = nicht geschafft
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [reveal, setReveal] = useState(null) // aufgeloeste Runde, die gerade inszeniert wird
   const [notice, setNotice] = useState('') // Rueckmeldung nach einem Zug des Besitzers
   const [now, setNow] = useState(() => Date.now())
 
@@ -109,6 +112,14 @@ export default function Meeting({ onClose, initialView }) {
     }
   }
 
+  // Neue Aufloesung zeigen, sobald man in der Uebersicht ist - nicht mitten in einem Tipp.
+  const fresh = view === 'hub' && !loading ? unseenReveal(game) : null
+  const freshKey = revealKey(fresh)
+  useEffect(() => {
+    if (freshKey) setReveal((shown) => shown ?? fresh)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshKey])
+
   const history = game?.history ?? []
   const mine = game?.mine ?? null
   const chosen = mine ? { ...(byId.get(mine.wordId) ?? { id: mine.wordId, term: mine.word, meaning: '' }), status: mine.status } : null
@@ -153,10 +164,9 @@ export default function Meeting({ onClose, initialView }) {
 
 
   const resolve = (said) => {
-    const term = mine.word
     setConfirmResolve(null)
     act({ action: 'resolve', said }, () => {
-      setOutcome({ term, done: said })
+      setOutcome({ done: said })
       setView('outcome')
     })
   }
@@ -165,7 +175,6 @@ export default function Meeting({ onClose, initialView }) {
   const resolveBar = chosen?.status === 'open' && (
     <ResolveBar
       game={game}
-      word={chosen}
       canSay={canSay}
       busy={busy}
       confirm={confirmResolve}
@@ -208,7 +217,7 @@ export default function Meeting({ onClose, initialView }) {
       <div className="flex flex-col justify-center pt-16 text-center">
         <p className="font-serif text-4xl font-semibold tracking-tight">{outcome.done ? 'Stark!' : 'Nächstes Mal'}</p>
         <p className="mt-3 text-lg text-ink-2">
-          {outcome.done ? `„${outcome.term}“ ist im Meeting gefallen.` : `„${outcome.term}“ hat diesmal nicht gepasst.`}
+          {outcome.done ? 'Dein Wort ist im Meeting gefallen.' : 'Dein Wort hat diesmal nicht gepasst.'}
         </p>
         {!closed && (
           <p className="mt-6 text-sm text-ink-3">
@@ -345,6 +354,7 @@ export default function Meeting({ onClose, initialView }) {
         onOpen={() => setView('challenge')}
         onRules={() => setView('rules')}
         onGuide={() => setView('guide')}
+        onReveal={setReveal}
         onTip={(t) => {
           setTargetId(t.id)
           setError('')
@@ -357,6 +367,22 @@ export default function Meeting({ onClose, initialView }) {
   if (view === 'guide') {
     // Nach der Anleitung immer in die Uebersicht - gezogen wird erst auf eigenen Tipp.
     return <MeetingGuide game={game?.round ? game : null} onDone={back} onRules={() => setView('rules')} />
+  }
+
+  const showing = reveal ?? fresh
+  if (showing) {
+    return (
+      <Reveal
+        key={revealKey(showing)}
+        round={showing}
+        points={game.points}
+        me={game.me}
+        onClose={() => {
+          markRevealSeen(showing)
+          setReveal(null)
+        }}
+      />
+    )
   }
 
   return (
@@ -428,9 +454,10 @@ function ConfirmSheet({ title, text, confirm, busy, onCancel, onConfirm }) {
 
 /**
  * Eigenes Wort abhaken. "Untergebracht" geht erst ab Meeting-Beginn; beides
- * laesst sich nicht zuruecknehmen und wird deshalb bestaetigt.
+ * laesst sich nicht zuruecknehmen und wird deshalb bestaetigt. Das Wort selbst
+ * steht hier nicht: Abgehakt wird im Meeting, wo andere mitlesen koennen.
  */
-function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
+function ResolveBar({ game, canSay, busy, confirm, onAsk, onResolve }) {
   const first = game.round.phase === 'pick'
   if (confirm !== null) {
     return (
@@ -438,7 +465,7 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
         <p className="text-sm">
           {confirm ? (
             <>
-              <span className="font-serif text-base font-semibold" lang="de">„{word.term}“</span> ist im Meeting gefallen?{' '}
+              Dein Wort ist im Meeting gefallen?{' '}
               {!first
                 ? 'Das lässt sich nicht zurücknehmen.'
                 : game.round.trial
@@ -446,9 +473,7 @@ function ResolveBar({ game, word, canSay, busy, confirm, onAsk, onResolve }) {
                   : `Du bist die erste Person: Danach kann niemand mehr ein Wort ziehen, und die Runde schließt nach ${game.rules.tipMinutes} Minuten.`}
             </>
           ) : (
-            <>
-              <span className="font-serif text-base font-semibold" lang="de">„{word.term}“</span> als nicht geschafft abhaken? Das lässt sich nicht zurücknehmen.
-            </>
+            'Dein Wort als nicht geschafft abhaken? Das lässt sich nicht zurücknehmen.'
           )}
         </p>
         <div className="mt-3 grid gap-2">
@@ -586,7 +611,7 @@ function AdminView({ game, deck, vocab, busy, now, onOwner }) {
 }
 
 /** Eine aufgeloeste Runde: wer was gesagt hat, wer es erkannt hat. `highlight` hebt die juengste hervor. */
-function FeedRound({ round: r, highlight = false }) {
+function FeedRound({ round: r, highlight = false, onReveal }) {
   return (
     <section className={`rounded-3xl bg-surface p-5 shadow-card ${highlight ? 'ring-2 ring-accent' : ''}`}>
       <h2 className="text-sm font-semibold">
@@ -618,6 +643,11 @@ function FeedRound({ round: r, highlight = false }) {
           )
         })}
       </ul>
+      {onReveal && revealKey(r) && (
+        <button type="button" onClick={onReveal} className="mt-2 flex items-center gap-1.5 py-1 text-sm font-medium text-accent">
+          <Icon name="spark" size={16} /> Auflösung noch einmal ansehen
+        </button>
+      )}
     </section>
   )
 }
@@ -626,7 +656,7 @@ function FeedRound({ round: r, highlight = false }) {
  * Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, die
  * juengste Aufloesung, Rangliste, fruehere Runden (eingeklappt), Regeln.
  */
-function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onAdmin }) {
+function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onAdmin, onReveal }) {
   const [scope, setScope] = useState('month') // month | total
   const [showFeed, setShowFeed] = useState(false)
   const [latest, ...earlier] = game.feed
@@ -669,9 +699,11 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
         ) : chosen ? (
           <>
             <p className="mt-4 text-xs font-medium text-ink-3">Dein Wort</p>
-            <p className="mt-1 font-serif text-4xl font-semibold tracking-tight break-words" lang="de">{chosen.term}</p>
-            {chosen.meaning && <p className="mt-1 text-ink-2">{chosen.meaning}</p>}
-            <WordTags word={chosen} deck={deck} />
+            <SecretWord className="mt-1">
+              <p className="font-serif text-4xl font-semibold tracking-tight break-words" lang="de">{chosen.term}</p>
+              {chosen.meaning && <p className="mt-1 text-ink-2">{chosen.meaning}</p>}
+              <WordTags word={chosen} deck={deck} />
+            </SecretWord>
             <button type="button" onClick={onOpen} className="mt-3 flex items-center gap-1.5 text-sm font-medium text-accent">
               <Icon name="spark" size={16} /> Erklärung und Satzideen
             </button>
@@ -756,7 +788,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
         </section>
       )}
 
-      {latest && <FeedRound round={latest} highlight />}
+      {latest && <FeedRound round={latest} highlight onReveal={() => onReveal(latest)} />}
 
       {others && (
         <section className="rounded-3xl bg-surface p-5 shadow-card">
