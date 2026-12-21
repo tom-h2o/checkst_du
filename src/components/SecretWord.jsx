@@ -45,7 +45,7 @@ export default function SecretWord({ children, className = '' }) {
         {shown ? children : (
           <>
             <p className="font-serif text-4xl leading-none font-semibold tracking-widest text-ink-3" aria-hidden="true">••••••</p>
-            <p className="mt-1 text-sm text-ink-3">Verdeckt – zum Lesen gedrückt halten</p>
+            <p className="mt-1 text-sm text-ink-3">Zum Lesen gedrückt halten</p>
           </>
         )}
       </div>
