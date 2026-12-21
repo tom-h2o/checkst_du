@@ -45,7 +45,7 @@ export function levenshtein(a, b) {
 
 /**
  * @param {string} answer   Eingabe des Lernenden
- * @param {string} expected Loesung aus dem Sheet
+ * @param {string} expected Loesung
  * @param {{ spanish: boolean }} options  ob die Antwort Spanisch ist
  * @returns {{ verdict: 'correct' | 'almost' | 'wrong' | null, reason?: string }}
  *   verdict null heisst: lokal nicht entscheidbar, Claude fragen.

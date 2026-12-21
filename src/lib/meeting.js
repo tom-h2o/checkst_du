@@ -26,7 +26,7 @@ const int = (value, min, max, fallback) => {
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback
 }
 
-/** Nur gueltige Werte uebernehmen - die Zeit kommt aus dem Sheet bzw. aus einer Anfrage. */
+/** Nur gueltige Werte uebernehmen - die Zeit kommt aus der Datenbank bzw. aus einer Anfrage. */
 export function cleanMeetingTime(value) {
   const v = value && typeof value === 'object' ? value : {}
   return {
@@ -46,7 +46,7 @@ const SELECTIONS = ['all', 'year', 'winner']
 /** Gemeinsamer Filter des Meeting-Spiels; legt der Besitzer der App fest. */
 export const DEFAULT_MEETING_FILTER = { selection: 'all', topics: [] }
 
-/** Nur bekannte Werte uebernehmen - der Filter kommt aus dem Sheet bzw. aus einer Anfrage. */
+/** Nur bekannte Werte uebernehmen - der Filter kommt aus der Datenbank bzw. aus einer Anfrage. */
 export function cleanMeetingFilter(value) {
   const v = value && typeof value === 'object' ? value : {}
   const topics = (Array.isArray(v.topics) ? v.topics : []).map((t) => String(t ?? '').trim().slice(0, 60)).filter(Boolean)

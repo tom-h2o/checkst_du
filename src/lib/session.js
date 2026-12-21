@@ -112,7 +112,7 @@ const byUrgency = (a, b) => (a.entry.due < b.entry.due ? -1 : a.entry.due > b.en
  * Die Gegenrichtung erscheint erst, wenn das Wort einmal erkannt wurde
  * (erst erkennen, dann selbst bilden).
  *
- * Neue Karten kommen nicht in der Reihenfolge des Sheets, sondern gemischt
+ * Neue Karten kommen nicht in der Reihenfolge des Anlegens, sondern gemischt
  * (siehe orderFresh). `seed` (z. B. Name des Nutzers) und `today` legen die
  * Mischung fest: Sie bleibt ueber den Tag gleich und ist je Person anders.
  *
@@ -175,12 +175,12 @@ export const answerOf = (item) => (item.recognize ? item.word.meaning : item.wor
 
 /**
  * Drei falsche Antworten fuer Multiple Choice. Gibt null zurueck, wenn das
- * Sheet noch zu wenige Woerter enthaelt.
+ * Woerterbuch noch zu wenige Woerter enthaelt.
  *
  * @param {'samePos' | 'sameTopic'} prefer
  *   Welche Woerter zuerst genommen werden: gleiche Wortart bzw. gleiches
  *   Thema. Nahe liegende Antworten machen die Frage schwerer. Woerter, die im
- *   Sheet als "aehnlich" eingetragen sind, bedeuten fast dasselbe und kommen
+ *   Woerterbuch als "aehnlich" eingetragen sind, bedeuten fast dasselbe und kommen
  *   nur zum Zug, wenn es sonst zu wenige gibt.
  */
 export function distractors(item, vocab, rng = Math.random, prefer = 'samePos') {

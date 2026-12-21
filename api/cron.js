@@ -6,7 +6,6 @@
 // erzeugt er fehlende Aussprache-Dateien fuer neue Woerter (api/_lib/tts.js).
 import { HttpError, endpoint, sameSecret } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { withSchema } from './_lib/schema.js'
 import { announceRounds } from './_lib/announce.js'
 import { evaluate, loadGame } from './_lib/game.js'
 import { audioConfigured, syncAudio } from './_lib/tts.js'
@@ -40,7 +39,7 @@ export async function runReminder(store, now = new Date(), { title = 'Checkst du
       ? `${due} ${due === 1 ? 'Karte ist' : 'Karten sind'} fällig. Fünf Minuten reichen.`
       : 'Neue Wörter warten auf dich.'
   const result = await sendToOwner(store, settings, { title, body: text, tag: 'lernen' })
-  if (result.sent > 0) await writeSettings(store, settings, { erinnerung_zuletzt: date })
+  if (result.sent > 0) await writeSettings(store, { erinnerung_zuletzt: date })
   return result
 }
 
@@ -54,7 +53,7 @@ const failed = (err) => {
  * einer, laufen die anderen trotzdem.
  */
 export async function runJobs(store, { now = new Date(), audio = true } = {}) {
-  const game = await withSchema(store, async () => announceRounds(store, evaluate(await loadGame(store), now))).catch(failed)
+  const game = await loadGame(store).then((state) => announceRounds(store, evaluate(state, now))).catch(failed)
   const reminder = await runReminder(store, now).catch(failed)
   const sound = audio && audioConfigured() ? await syncAudio(store).catch(failed) : { skipped: true }
   return { ...reminder, game, audio: sound }

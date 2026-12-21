@@ -24,19 +24,20 @@ Alle Einzelheiten stehen unter [Funktionen](docs/funktionen.md) und [Mit Kollege
 | --- | --- |
 | Oberfläche | React, Vite, Tailwind CSS, Framer Motion, PWA mit Workbox |
 | Server | Vercel Functions, Vercel Schedules, Vercel Blob |
-| Daten | Google Sheet über die Sheets-API |
+| Daten | Neon Postgres |
 | Dienste | Claude API, Google Text-to-Speech, Web Push |
 | Tests | Vitest, Playwright, GitHub Actions |
 
 Einige Lösungen, die man in der App nicht sieht:
 
 - **Lernen ohne Netz:** Antworten werden auf dem Gerät gespeichert und später mit dem Stand anderer Geräte zusammengeführt (`src/lib/store.js`).
-- **Sparsame Datenabfragen:** Google erlaubt 60 Leseanfragen je Minute für alle zusammen. Der App-Start holt alle Inhalte deshalb mit einer einzigen Anfrage (`api/data.js`).
+- **Schneller Start:** Der App-Start holt alle Inhalte mit einer einzigen Datenbank-Abfrage (`api/data.js`).
+- **Keine doppelten Wörter:** Spielzüge laufen in Transaktionen nacheinander, auch wenn alle gleichzeitig tippen (`api/_lib/store.js`).
 - **Faire Regeln:** Gezogen, gezählt und aufgelöst wird auf dem Server. Fremde Wörter schickt er erst, wenn die Runde vorbei ist (`api/_lib/game.js`).
 
 ## Einrichten
 
-Die Anleitung für Google Sheet, Vercel, Push und Aussprache steht unter [Einrichtung](docs/einrichtung.md), der Aufbau der Blätter unter [Das Google Sheet](docs/google-sheet.md).
+Die Anleitung für Vercel, Datenbank, Push und Aussprache steht unter [Einrichtung](docs/einrichtung.md), der Aufbau der Tabellen unter [Die Datenbank](docs/datenbank.md).
 
 ## Lokal entwickeln
 
@@ -48,13 +49,13 @@ npm install
 npm run dev
 ```
 
-Ohne Zugangsdaten startet der Dev-Server mit einem Test-Sheet im Arbeitsspeicher (Startliste, kein Passwort, Claude aus). Mit Mitspielern zum Ausprobieren:
+Ohne Zugangsdaten startet der Dev-Server mit einem Postgres im Arbeitsspeicher (PGlite; Startliste, kein Passwort, Claude aus). Mit Mitspielern zum Ausprobieren:
 
 ```bash
 APP_PASSWORD=geheim MOCK_USERS="Tom:APP-PASSWORT,Anna:anna-code-1" npm run dev
 ```
 
-Für das echte Sheet `.env.example` nach `.env.local` kopieren und ausfüllen. Die Funktionen unter `api/` laufen im Dev-Server mit, `vercel dev` ist nicht nötig.
+Für die echte Datenbank `.env.example` nach `.env.local` kopieren und ausfüllen. Die Funktionen unter `api/` laufen im Dev-Server mit, `vercel dev` ist nicht nötig.
 
 ## Tests
 
@@ -76,7 +77,7 @@ Beim ersten Mal braucht Playwright dafür einen Browser:
 npx playwright install chromium
 ```
 
-Beides läuft auch auf GitHub bei jedem Pull Request (`.github/workflows/tests.yml`). Die Browser-Tests benutzen immer das Test-Sheet im Speicher, auch wenn `.env.local` ausgefüllt ist.
+Beides läuft auch auf GitHub bei jedem Pull Request (`.github/workflows/tests.yml`). Die Browser-Tests benutzen immer die Test-Datenbank im Speicher, auch wenn `.env.local` ausgefüllt ist.
 
 Die Bilder oben erzeugt die App selbst:
 
@@ -88,7 +89,7 @@ npm run bilder
 
 ```
 api/                 Vercel-Functions
-  data.js            GET   alles für den App-Start mit einer Leseanfrage (Google erlaubt 60 je Minute für alle)
+  data.js            GET   alles für den App-Start mit einer Abfrage
   progress.js        POST  Lernstand und Tageswerte speichern
   claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting,
                            Wortvorschlag ausfüllen
@@ -98,8 +99,8 @@ api/                 Vercel-Functions
   push.js                  Push-Abos der Geräte, Schalter für Spiel-Nachrichten und Lern-Erinnerung
   tick.js, cron.js         regelmäßige Arbeit: Erinnerung, Auflösung melden, fehlende Aussprache-Dateien
   tts.js             GET/POST Aussprache als MP3 (Google Text-to-Speech, gespeichert in Vercel Blob)
-  _lib/                    Sheets-Zugriff, Sheet-Aufbau, Nutzer, Spiellogik, Wochenrechnung,
-                           Test-Sheet, Startliste Jugendwörter
+  _lib/                    Datenbank, Tabellen, Nutzer, Spiellogik, Wochenrechnung,
+                           Umzug aus dem Sheet, Startliste Jugendwörter
 src/
   lib/               Stapel, SM-2, Kartenauswahl, Antwortprüfung, Filter, Statistik, Sync
   screens/           Start, Sitzung, Meeting, Zufallswort, Statistik, Einstellungen, Anmeldung

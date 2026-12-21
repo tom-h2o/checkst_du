@@ -1,6 +1,6 @@
-// Umwandlung zwischen Sheet-Zeilen und den JSON-Objekten der App.
+// Liest Zeilen des Google Sheets (Uebernahme, sheet.js) und der Startliste.
 
-const str = (v) => (v == null ? '' : String(v).trim())
+export const str = (v) => (v == null ? '' : String(v).trim())
 
 const num = (v, fallback = 0) => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : fallback
@@ -55,30 +55,12 @@ export const progressFromRow = (r) => ({
   word: str(r[12]),
 })
 
-export const progressToRow = (p) => [
-  str(p.id),
-  str(p.dir),
-  num(p.interval),
-  Math.round(num(p.ef, 2.5) * 100) / 100,
-  num(p.reps),
-  isoDate(p.due),
-  str(p.last),
-  num(p.errors),
-  str(p.mode),
-  num(p.total),
-  num(p.correct),
-  str(p.ts),
-  str(p.word).slice(0, 120),
-]
-
 export const dayFromRow = (r) => ({
   date: isoDate(r[0]),
   reviews: num(r[1]),
   correct: num(r[2]),
   newCards: num(r[3]),
 })
-
-export const dayToRow = (d) => [isoDate(d.date), num(d.reviews), num(d.correct), num(d.newCards)]
 
 export const progressKey = (p) => `${p.id}|${p.dir}`
 

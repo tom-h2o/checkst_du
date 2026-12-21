@@ -17,7 +17,7 @@ export const DECKS = {
     claudeGrades: { term: false, meaning: true },
     selfGradeOffline: true,
     // Antworten aus demselben Thema liegen nah beieinander; echte Synonyme
-    // schliesst die Spalte "Aehnlich" im Sheet aus.
+    // schliesst das Feld `similar` aus.
     distractors: 'sameTopic',
     // Beim Eintippen des Worts abwechselnd die Bedeutung oder einen Lueckensatz zeigen.
     cloze: true,
@@ -29,7 +29,7 @@ export const DECKS = {
     filters: true,
     // Meeting-Challenge: drei Woerter ziehen, eins im Meeting unterbringen.
     meetingMode: true,
-    // Gewinner der Wahl zum Jugendwort des Jahres (Langenscheidt). Das Sheet
+    // Gewinner der Wahl zum Jugendwort des Jahres (Langenscheidt). Das Woerterbuch
     // kennt nur das Jahr der Auswahl, nicht den Platz.
     winners: {
       YOLO: 2012, 'fly sein': 2016, 'I bims': 2017, 'Ehrenmann / Ehrenfrau': 2018, lost: 2020, cringe: 2021,
@@ -37,7 +37,7 @@ export const DECKS = {
     },
     voice: 'de',
     sample: 'Na, alles fit? Dann lass uns ein paar Wörter wiederholen.',
-    empty: 'Das Blatt „Jugendwoerter“ ist leer. Trag dort Wörter ein, dann erscheinen sie hier.',
+    empty: 'Das Wörterbuch ist leer. Füge unter „Wörter“ welche hinzu, dann erscheinen sie hier.',
   },
 }
 

@@ -11,9 +11,8 @@
 //    gleiche Datei. Eine andere Stimme (TTS_VOICE) erzeugt neue Dateien.
 import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
-import { accessToken, isMock } from './store.js'
-import { TABS, dataRange } from './schema.js'
-import { slangFromRow } from './rows.js'
+import { isMock } from './db.js'
+import { accessToken } from './google.js'
 import { speechText } from '../../src/lib/speechText.js'
 
 export const DEFAULT_VOICE = 'de-DE-Chirp3-HD-Kore'
@@ -24,7 +23,7 @@ const CLOUD_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 
 export const voice = () => process.env.TTS_VOICE || DEFAULT_VOICE
 
-/** Ob Audio-Dateien moeglich sind: Blob-Speicher eingerichtet, kein Test-Sheet. */
+/** Ob Audio-Dateien moeglich sind: Blob-Speicher eingerichtet, keine Test-Datenbank. */
 export const audioConfigured = () =>
   !isMock() && Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)
 
@@ -155,10 +154,7 @@ export async function ensureAudio(text, { files, synth = synthesize } = {}) {
   return url
 }
 
-const readWords = async (store) => {
-  const [rows] = await store.read([{ tab: TABS.woerter.title, range: dataRange(TABS.woerter) }])
-  return rows.map(slangFromRow).filter((w) => w.id && w.term)
-}
+const readWords = async (store) => (await store.load('words')).words
 
 /** Zuordnung Text -> URL fuer alle Woerter, deren Datei es schon gibt. */
 export async function audioMap(store, { files } = {}) {

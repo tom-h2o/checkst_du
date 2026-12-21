@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createMockStore } from '../api/_lib/mock.js'
-import { TABS, ensureSchema } from '../api/_lib/schema.js'
+import { all, freshStore } from './db.js'
 import { proposalAction } from '../api/proposals.js'
 import { createProposal } from '../api/_lib/proposals.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
-import { slangFromRow } from '../api/_lib/rows.js'
 import { buildVocabQueue, distractors, makeCloze } from '../src/lib/session.js'
 import { topicsOf } from '../src/lib/filters.js'
 import { meetingPool, drawMeeting } from '../src/lib/meeting.js'
@@ -15,11 +13,8 @@ const owner = { name: 'Tom', owner: true }
 const anna = { name: 'Anna', owner: false }
 const ben = { name: 'Ben', owner: false }
 
-const tab = (store, title) => store.state.tabs.find((t) => t.title === title).rows
-
 async function setup() {
-  const store = createMockStore({ tabs: [] })
-  await ensureSchema(store)
+  const store = await freshStore()
   return store
 }
 
@@ -27,15 +22,14 @@ const propose = (store, me, patch = {}) =>
   proposalAction(store, me, { action: 'create', term: 'Rizz', meaning: 'Ausstrahlung beim Flirten', ...patch })
 
 describe('Wortvorschlaege', () => {
-  it('legt das Blatt an und speichert einen Vorschlag mit dem Namen aus der Anmeldung', async () => {
+  it('speichert einen Vorschlag mit dem Namen aus der Anmeldung', async () => {
     const store = await setup()
-    expect(tab(store, 'Vorschlaege')[0]).toEqual(TABS.vorschlaege.header)
     const { items, wordId } = await propose(store, anna, { user: 'Ben', claude: true, topic: 'Liebe & Beziehung' })
     expect(wordId).toBeNull()
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ user: 'Anna', mine: true, term: 'Rizz', status: 'offen', claude: true, topic: 'Liebe & Beziehung' })
     // Noch nicht im Woerterbuch
-    expect(tab(store, 'Jugendwoerter')).toHaveLength(JUGENDWOERTER.length + 1)
+    expect(await all(store, 'words')).toHaveLength(JUGENDWOERTER.length)
   })
 
   it('verlangt Wort und Bedeutung und begrenzt die Laenge', async () => {
@@ -52,8 +46,7 @@ describe('Wortvorschlaege', () => {
     const { items, wordId } = await proposalAction(store, owner, { action: 'accept', id, meaning: 'Charme, Ausstrahlung', ex: 'Er hat einfach Rizz.' })
     const maxId = Math.max(...JUGENDWOERTER.map((r) => Number(r[0])))
     expect(wordId).toBe(String(maxId + 1))
-    const row = tab(store, 'Jugendwoerter').at(-1)
-    expect(row.slice(0, 5)).toEqual([String(maxId + 1), 'Rizz', 'Charme, Ausstrahlung', '', 'Er hat einfach Rizz.'])
+    expect((await all(store, 'words')).at(-1)).toMatchObject({ id: String(maxId + 1), term: 'Rizz', meaning: 'Charme, Ausstrahlung', note: '', ex: 'Er hat einfach Rizz.' })
     // Der Besitzer sieht entschiedene fremde Vorschlaege nicht mehr in der Liste ...
     expect(items).toEqual([])
     // ... die vorschlagende Person schon, mit Status.
@@ -77,12 +70,12 @@ describe('Wortvorschlaege', () => {
     expect(mine.find((p) => p.term === 'Rizz')).toMatchObject({ status: 'abgelehnt', reason: 'Gibt es schon als „Charisma“' })
   })
 
-  it('laesst die vorschlagende Person zurueckziehen; die Zeile bleibt stehen', async () => {
+  it('laesst die vorschlagende Person zurueckziehen; der Vorschlag bleibt gespeichert', async () => {
     const store = await setup()
     const id = (await propose(store, anna)).items[0].id
     const { items } = await proposalAction(store, anna, { action: 'withdraw', id })
     expect(items).toEqual([])
-    expect(tab(store, 'Vorschlaege')[1][11]).toBe('zurückgezogen')
+    expect((await all(store, 'proposals'))[0].status).toBe('zurückgezogen')
   })
 
   it('fuegt Woerter des Besitzers direkt hinzu', async () => {
@@ -90,8 +83,8 @@ describe('Wortvorschlaege', () => {
     const { items, wordId } = await propose(store, owner, { term: 'Aura', meaning: 'Ausstrahlung' })
     expect(wordId).not.toBeNull()
     expect(items).toEqual([])
-    expect(tab(store, 'Jugendwoerter').at(-1)[1]).toBe('Aura')
-    expect(tab(store, 'Vorschlaege')[1][11]).toBe('angenommen')
+    expect((await all(store, 'words')).at(-1).term).toBe('Aura')
+    expect((await all(store, 'proposals'))[0].status).toBe('angenommen')
   })
 
   it('schickt dem Besitzer bei fremden Vorschlaegen eine Push-Nachricht', async () => {
@@ -107,7 +100,7 @@ describe('Wortvorschlaege', () => {
   it('kommt mit einem Wort nur aus Wort und Bedeutung ueberall zurecht', async () => {
     const store = await setup()
     await propose(store, owner, { term: 'Glazing', meaning: 'jemanden übertrieben loben' })
-    const vocab = tab(store, 'Jugendwoerter').slice(1).map(slangFromRow)
+    const vocab = await all(store, 'words')
     const word = vocab.at(-1)
     expect(word).toMatchObject({ term: 'Glazing', topic: '', ex: '', note: '', similar: [] })
     expect(topicsOf(vocab)).not.toContain('')

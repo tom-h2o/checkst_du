@@ -1,13 +1,13 @@
-// Browser-Tests: starten den Dev-Server mit einem Test-Sheet im Arbeitsspeicher.
-// Die leeren Werte uebersteuern .env.local - die Tests duerfen nie das echte
-// Sheet, Claude oder Push erreichen.
+// Browser-Tests: starten den Dev-Server mit einer Test-Datenbank im Arbeitsspeicher.
+// Die leeren Werte uebersteuern .env.local - die Tests duerfen nie die echte
+// Datenbank, Claude oder Push erreichen.
 import { defineConfig, devices } from '@playwright/test'
 
 const PORT = 5198
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  workers: 1, // alle Tests teilen sich ein Test-Sheet
+  workers: 1, // alle Tests teilen sich eine Test-Datenbank
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
@@ -23,7 +23,7 @@ export default defineConfig({
     port: PORT,
     reuseExistingServer: false,
     env: {
-      MOCK_SHEET: '1',
+      DATABASE_URL: '',
       MOCK_USERS: 'Tom:APP-PASSWORT,Anna:anna-code-1,Ben:ben-code-1',
       APP_PASSWORD: 'geheim',
       GOOGLE_SERVICE_ACCOUNT_JSON: '',

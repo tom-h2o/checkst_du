@@ -27,13 +27,12 @@
 // nach RULES.trialHours. Solange sie laeuft, ersetzt sie die Wochenrunde in
 // der Anzeige; fuer Rangliste und Bilanz zaehlt sie nicht.
 //
-// Der Stand wird bei jedem Abruf aus den Blaettern "Challenges" und "Tipps"
-// berechnet; das Blatt "Runden" ist nur die Zusammenfassung zum Nachlesen.
+// Der Stand wird bei jedem Abruf aus den Tabellen "challenges" und "tips"
+// berechnet. Wer einen Zug macht, tut das in store.locked('game', ...), siehe
+// api/game.js: Zuege laufen nacheinander, sonst zoegen zwei dasselbe Wort.
 import { HttpError } from './http.js'
-import { settingsFromRows, writeSettings } from './push.js'
-import { TABS, dataRange, ensureSchema } from './schema.js'
-import { slangFromRow } from './rows.js'
-import { usersFromRows } from './users.js'
+import { settingsMap, writeSettings } from './push.js'
+import { ownerFirst } from './users.js'
 import { dayOf, isRoundId, isTrial, roundAt, roundWindow, stamp, trialId, trialWindow } from './rounds.js'
 import { DECKS } from '../../src/lib/decks.js'
 import { RULES, cleanMeetingFilter, cleanMeetingTime, describeMeetingTime, drawMeeting, meetingPool } from '../../src/lib/meeting.js'
@@ -50,7 +49,6 @@ export const STATUS = {
 }
 
 const FEED_ROUNDS = 8
-const VOIDED = ' neu gestartet'
 const FILTER_KEY = 'meeting_filter'
 const TIME_KEY = 'meeting_termin'
 const TRIAL_KEY = 'proberunde' // ID der zuletzt gestarteten Proberunde
@@ -61,75 +59,18 @@ const str = (v) => String(v ?? '').trim()
 const ms = (iso) => Date.parse(iso)
 const iso = (time) => new Date(time).toISOString()
 
-export const challengeFromRow = (r, i) => ({
-  row: i + 2,
-  id: str(r[0]),
-  round: str(r[1]),
-  player: str(r[2]),
-  wordId: str(r[3]),
-  word: str(r[4]),
-  status: str(r[5]),
-  started: str(r[6]),
-  done: str(r[7]),
-  options: str(r[8]).split(',').map(str).filter(Boolean),
-  redraws: Number(r[9]) || 0,
-  // Erst seit Dezember 2026 gefuehrt; aeltere Zeilen haben hier nichts
-  // (dort steht der Zeitpunkt des Festlegens in "Gestartet").
-  chosen: str(r[10]),
-  redrawn: str(r[11]),
-})
-const challengeToRow = (c) => [c.id, c.round, c.player, c.wordId, c.word, c.status, c.started, c.done, c.options.join(','), c.redraws, c.chosen ?? '', c.redrawn ?? '']
-
-export const tipFromRow = (r, i) => ({
-  row: i + 2,
-  challengeId: str(r[0]),
-  round: str(r[1]),
-  player: str(r[2]),
-  wordId: str(r[3]),
-  word: str(r[4]),
-  time: str(r[5]),
-})
-
 /** Hat die Challenge ein festgelegtes Wort? Dann spielt die Person in der Runde mit. */
 const hasWord = (c) => Boolean(c.wordId) && [STATUS.open, STATUS.said, STATUS.missed].includes(c.status)
 
-/** Je Challenge und Person zaehlt ein Tipp - bei mehreren Zeilen der letzte. */
-function latestTips(tips) {
-  const map = new Map()
-  for (const t of tips) map.set(`${t.challengeId}|${t.player}`, t)
-  return [...map.values()]
-}
+/** Welche Tabellen das Spiel liest; /api/data holt sie zusammen mit allem anderen. */
+export const GAME_TABLES = ['challenges', 'tips', 'settings', 'users']
 
-/** Was das Spiel aus dem Sheet liest; /api/data holt es zusammen mit allem anderen. */
-export const GAME_RANGES = [
-  { tab: TABS.challenges.title, range: 'A1:L' },
-  { tab: TABS.tipps.title, range: 'A1:F' },
-  { tab: TABS.einstellungen.title, range: 'A2:B' },
-  { tab: TABS.nutzer.title, range: 'A2:B' },
-  { tab: TABS.runden.title, range: dataRange(TABS.runden) },
-]
+/** Laedt alles, was das Spiel braucht, mit einer Abfrage. */
+export const loadGame = async (store, { words = false } = {}) => parseGame(await store.load(...GAME_TABLES, ...(words ? ['words'] : [])))
 
-/**
- * Liest alles, was das Spiel braucht, mit einem Abruf. Ein Sheet aus einer
- * aelteren Version (ohne Spalte "Runde") wird vorher auf den Stand gebracht.
- */
-export async function loadGame(store, { words = false } = {}) {
-  const ranges = [...GAME_RANGES, ...(words ? [{ tab: TABS.woerter.title, range: dataRange(TABS.woerter) }] : [])]
-  let data = await store.read(ranges)
-  if (str(data[0][0]?.[1]) !== TABS.challenges.header[1]) {
-    await ensureSchema(store)
-    data = await store.read(ranges)
-  }
-  const challenges = data[0]
-  // Neuere Spalten (z. B. "Festgelegt") in der Kopfzeile ergaenzen; die Daten bleiben.
-  const header = TABS.challenges.header
-  if (str(challenges[0]?.[header.length - 1]) !== header.at(-1)) await store.write([{ tab: TABS.challenges.title, row: 1, values: [header] }])
-  return parseGame(data)
-}
-
-/** Spielstand aus den gelesenen Zeilen (Reihenfolge wie GAME_RANGES, danach ggf. die Woerter). */
-export function parseGame([challenges, tips, settingRows, users, rounds, vocab = []]) {
-  const settings = settingsFromRows(settingRows)
+/** Spielstand aus den geladenen Tabellen. */
+export function parseGame({ challenges, tips, settings: list, users, words = [] }) {
+  const settings = settingsMap(list)
   const json = (key) => {
     try {
       return JSON.parse(settings.get(key)?.value || 'null')
@@ -137,23 +78,19 @@ export function parseGame([challenges, tips, settingRows, users, rounds, vocab =
       return null
     }
   }
-  const allChallenges = challenges.slice(1).map(challengeFromRow).filter((c) => c.id && c.player)
-  const allTips = latestTips(tips.slice(1).map(tipFromRow).filter((t) => t.challengeId && t.player))
-  // Verworfene Zeilen ("<Runde> neu gestartet") zaehlen nicht, stehen aber im Rundenprotokoll.
-  const voidedOf = (row) => ({ ...row, round: row.round.slice(0, -VOIDED.length) })
-  const isVoided = (row) => row.round.endsWith(VOIDED) && isRoundId(row.round.slice(0, -VOIDED.length))
+  const trial = str(settings.get(TRIAL_KEY)?.value)
   return {
-    challenges: allChallenges.filter((c) => isRoundId(c.round)),
-    tips: allTips.filter((t) => isRoundId(t.round)),
-    voided: { challenges: allChallenges.filter(isVoided).map(voidedOf), tips: allTips.filter(isVoided).map(voidedOf) },
-    players: usersFromRows(users).map((u) => u.name),
+    challenges: challenges.filter((c) => !c.voided),
+    tips: tips.filter((t) => !t.voided),
+    // Zuege neu gestarteter Runden zaehlen nicht, stehen aber im Rundenprotokoll.
+    voided: { challenges: challenges.filter((c) => c.voided), tips: tips.filter((t) => t.voided) },
+    players: ownerFirst(users).map((u) => u.name),
     settings,
     filter: cleanMeetingFilter(json(FILTER_KEY)),
     meeting: cleanMeetingTime(json(TIME_KEY)),
-    trial: isRoundId(str(settings.get(TRIAL_KEY)?.value)) ? str(settings.get(TRIAL_KEY).value) : null,
+    trial: isRoundId(trial) ? trial : null,
     forced: forcedFrom(json(CLOSED_KEY)),
-    roundRows: rounds.map((r, i) => ({ row: i + 2, values: r.map(str) })).filter((r) => r.values[0]),
-    words: vocab.map(slangFromRow).filter((w) => w.id && w.term),
+    words,
   }
 }
 
@@ -261,7 +198,7 @@ export function leaderboard(ev, players) {
   const board = new Map(players.map((name) => [name, { name, month: 0, total: 0, placed: 0, spotted: 0 }]))
   const add = (name, points, kind, day) => {
     const entry = board.get(name)
-    if (!entry) return // nicht mehr im Blatt "Nutzer"
+    if (!entry) return // nicht mehr dabei
     entry.total += points
     entry[kind]++
     if (day.startsWith(month)) entry.month += points
@@ -384,7 +321,7 @@ export function gameView(ev, me) {
 
 const newId = (now) => `${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-const saveChallenge = (store, c) => store.write([{ tab: TABS.challenges.title, row: c.row, values: [challengeToRow(c)] }])
+const saveChallenge = (store, c) => store.save('challenges', [c])
 
 const WEEK_END = `Freitag um ${RULES.weekEnd.hour} Uhr`
 
@@ -433,18 +370,9 @@ export async function drawWords(store, me, now = new Date(), rng = Math.random) 
   const options = last
     ? [...kept, ...drawMeeting(pool.filter((w) => !kept.includes(w.id)), teamHistory(ev), last.options, rng)].slice(0, last.options.length)
     : drawMeeting(pool, teamHistory(ev), [], rng)
-  const row = {
-    id: newId(now), round: ev.current.id, player: me, wordId: '', word: '', status: STATUS.drawn,
-    started: stamp(now), done: '', options, redraws: last?.redraws ?? 0,
-  }
-  await store.append(TABS.challenges.title, [challengeToRow(row)])
-
-  // Doppelt abgeschickt (zwei Geraete, doppelter Tipp)? Dann gilt die fruehere
-  // Zeile; die spaetere wird ohne Optionen zurueckgenommen und zaehlt nicht als Ziehen.
-  const after = evaluate(await loadGame(store), now)
-  const first = myDrawOf(after, me)
-  const mine = after.challenges.find((c) => c.id === row.id)
-  if (first && mine && first.id !== mine.id) await saveChallenge(store, { ...mine, options: [], status: STATUS.cancelled, done: stamp(now) })
+  await saveChallenge(store, {
+    id: newId(now), round: ev.current.id, player: me, status: STATUS.drawn, started: stamp(now), options, redraws: last?.redraws ?? 0,
+  })
 }
 
 function requireDraw(ev, me) {
@@ -473,7 +401,7 @@ export async function chooseWord(store, me, wordId, now = new Date()) {
   const draw = requireDraw(ev, me)
   if (!draw.options.includes(str(wordId))) throw new HttpError(400, 'bad_request', 'Dieses Wort stand nicht zur Auswahl.')
   const word = ev.words.find((w) => w.id === str(wordId))
-  if (!word) throw new HttpError(400, 'bad_request', 'Dieses Wort gibt es im Sheet nicht mehr.')
+  if (!word) throw new HttpError(400, 'bad_request', 'Dieses Wort gibt es nicht mehr.')
   if (ev.current.parts.some((c) => c.wordId === word.id)) {
     throw new HttpError(409, 'taken', 'Dieses Wort hat sich gerade jemand anderes geschnappt. Nimm ein anderes.')
   }
@@ -512,11 +440,8 @@ export async function addTip(store, me, challengeId, wordId, now = new Date()) {
   if (!challenge) throw new HttpError(404, 'not_found', 'Diese Challenge gibt es in der laufenden Runde nicht.')
   if (challenge.player === me) throw new HttpError(400, 'bad_request', 'Auf das eigene Wort kannst du nicht tippen.')
   const word = ev.words.find((w) => w.id === str(wordId))
-  if (!word) throw new HttpError(400, 'bad_request', 'Dieses Wort gibt es im Sheet nicht.')
-  const row = [challenge.id, challenge.round, me, word.id, word.term, stamp(now)]
-  const existing = ev.tips.find((t) => t.challengeId === challenge.id && t.player === me)
-  if (existing) await store.write([{ tab: TABS.tipps.title, row: existing.row, values: [row] }])
-  else await store.append(TABS.tipps.title, [row])
+  if (!word) throw new HttpError(400, 'bad_request', 'Dieses Wort gibt es nicht.')
+  await store.save('tips', [{ challengeId: challenge.id, round: challenge.round, player: me, wordId: word.id, word: word.term, time: stamp(now) }])
 }
 
 /** Nur fuer den Besitzer: gemeinsamen Wortpool und Meeting-Termin setzen. */
@@ -529,13 +454,13 @@ export async function configureGame(store, { filter, meeting } = {}) {
     values[FILTER_KEY] = JSON.stringify(clean)
   }
   if (meeting) values[TIME_KEY] = JSON.stringify(cleanMeetingTime(meeting))
-  await writeSettings(store, state.settings, values)
+  await writeSettings(store, values)
 }
 
-/** Schliesst eine Runde zum Zeitpunkt `now` (Eintrag im Blatt "Einstellungen"). */
+/** Schliesst eine Runde zum Zeitpunkt `now` (Eintrag in den Einstellungen). */
 async function forceClose(store, state, id, now, extra = {}) {
   const entries = [...state.forced, [id, now.getTime()]].slice(-CLOSED_KEEP).map(([key, time]) => [key, stamp(new Date(time))])
-  await writeSettings(store, state.settings, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)), ...extra })
+  await writeSettings(store, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)), ...extra })
 }
 
 /**
@@ -550,13 +475,10 @@ export async function closeRound(store, now = new Date()) {
   await forceClose(store, ev, ev.current.id, now)
 }
 
-/** Kennzeichen verworfener Zeilen: Sie bleiben im Sheet stehen, die App liest sie nicht mehr. */
-const voided = (id) => `${id}${VOIDED}`
-
 /**
  * Nur fuer den Besitzer: die Wochenrunde neu starten - auch eine schon
  * geschlossene. Alle Challenges und Tipps dieser Runde werden verworfen (sie
- * bleiben im Sheet, als "<Runde> neu gestartet" markiert, und zaehlen nicht),
+ * bleiben fuers Rundenprotokoll gespeichert, zaehlen aber nicht),
  * ein vorzeitiger Schluss wird aufgehoben. Danach koennen alle neu ziehen.
  */
 export async function restartRound(store, now = new Date()) {
@@ -568,13 +490,11 @@ export async function restartRound(store, now = new Date()) {
   if (challenges.length === 0 && !ev.forced.has(id)) {
     throw new HttpError(409, 'nothing_to_restart', 'In dieser Runde ist noch nichts passiert – es gibt nichts neu zu starten.')
   }
-  await store.write([
-    ...challenges.map((c) => ({ tab: TABS.challenges.title, row: c.row, values: [challengeToRow({ ...c, round: voided(id) })] })),
-    ...tips.map((t) => ({ tab: TABS.tipps.title, row: t.row, values: [[t.challengeId, voided(id), t.player, t.wordId, t.word, t.time]] })),
-  ])
+  await store.save('challenges', challenges.map((c) => ({ ...c, voided: true })))
+  await store.save('tips', tips.map((t) => ({ ...t, voided: true })))
   if (ev.forced.has(id)) {
     const entries = [...ev.forced].filter(([key]) => key !== id).map(([key, time]) => [key, stamp(new Date(time))])
-    await writeSettings(store, ev.settings, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)) })
+    await writeSettings(store, { [CLOSED_KEY]: JSON.stringify(Object.fromEntries(entries)) })
   }
 }
 
@@ -582,7 +502,7 @@ export async function restartRound(store, now = new Date()) {
 export async function startTrial(store, now = new Date()) {
   const ev = evaluate(await loadGame(store), now)
   if (ev.current.trial) throw new HttpError(409, 'trial_running', 'Es läuft schon eine Proberunde.')
-  await writeSettings(store, ev.settings, { [TRIAL_KEY]: trialId(now) })
+  await writeSettings(store, { [TRIAL_KEY]: trialId(now) })
 }
 
 /** Nur fuer den Besitzer: die laufende Proberunde beenden und aufloesen. */
@@ -595,9 +515,9 @@ export async function endTrial(store, now = new Date()) {
 /**
  * Nur fuer den Besitzer: Zeitprotokoll aller Runden, neueste zuerst - wer wann
  * gezogen, neu gezogen, sich festgelegt, abgehakt und getippt hat. Ohne
- * Woerter; ob ein Tipp richtig war, erst nach der Aufloesung. Zeilen einer
- * neu gestarteten Runde erscheinen als verworfen. Aeltere Zeilen kennen den
- * Zeitpunkt des Festlegens nur aus "Gestartet" und den des Neuziehens nicht.
+ * Woerter; ob ein Tipp richtig war, erst nach der Aufloesung. Zuege einer
+ * neu gestarteten Runde erscheinen als verworfen. Aeltere (vor Dezember 2026) kennen den
+ * Zeitpunkt des Festlegens nur aus `started` und den des Neuziehens nicht.
  */
 export function roundProtocol(ev) {
   ev = { ...ev, voided: ev.voided ?? { challenges: [], tips: [] } }
@@ -612,7 +532,7 @@ export function roundProtocol(ev) {
       if (t) list.push({ at: t, player: c.player, kind, ...(voidedRow ? { voided: true } : {}), ...extra })
     }
     const legacy = !c.chosen && Boolean(c.wordId)
-    // Aeltere Zeilen: "Gestartet" ist der Zeitpunkt des Festlegens, das Ziehen ist nicht erfasst.
+    // Aeltere Zuege: `started` ist der Zeitpunkt des Festlegens, das Ziehen ist nicht erfasst.
     if (legacy) add(c.started, 'chosen', { drawUnknown: true, redraws: c.redraws })
     else add(c.started, 'drawn')
     if (c.redrawn) add(c.redrawn, 'redrawn')
@@ -680,33 +600,5 @@ function closeReason(round, ev) {
   return 'all_done'
 }
 
-const ROUND_STATUS = { pick: 'Auswahl', countdown: 'Countdown', closed: 'geschlossen' }
-
-/**
- * Nach einem Zug: Aufgeraeumtes ins Sheet schreiben, damit dort nichts ewig
- * "offen" steht, und das Blatt "Runden" nachfuehren (eine Zeile je Runde, in
- * der schon einmal etwas passiert ist).
- */
-export async function housekeeping(store, ev) {
-  const updates = ev.challenges.filter((c) => c.expired).map((c) => ({ tab: TABS.challenges.title, row: c.row, values: [challengeToRow(c)] }))
-  const fresh = []
-  for (const round of ev.rounds.values()) {
-    const known = ev.roundRows.find((r) => r.values[0] === round.id)
-    // Neue Zeilen nur fuer Runden mit Challenges; bekannte (z. B. neu gestartete) werden nachgefuehrt.
-    if (!known && !ev.challenges.some((c) => c.round === round.id)) continue
-    const time = (value) => (value == null ? '' : stamp(new Date(value)))
-    const row = [
-      round.id,
-      // Beginn, Meeting und Ende bleiben, wie sie beim Anlegen galten.
-      ...(known ? [1, 2, 3].map((i) => known.values[i] ?? '') : [stamp(round.start), stamp(round.meetingAt), stamp(round.end)]),
-      (round.trial ? 'Proberunde: ' : '') + ROUND_STATUS[round.phase],
-      time(round.firstSaid),
-      time(round.closedAt),
-      round.parts.map((c) => c.player).join(', '),
-    ]
-    if (!known) fresh.push(row)
-    else if (row.some((v, i) => v !== (known.values[i] ?? ''))) updates.push({ tab: TABS.runden.title, row: known.row, values: [row] })
-  }
-  await store.write(updates)
-  await store.append(TABS.runden.title, fresh)
-}
+/** Nach einem Zug: Aufgeraeumtes speichern, damit nichts ewig "offen" steht. */
+export const housekeeping = (store, ev) => store.save('challenges', ev.challenges.filter((c) => c.expired))

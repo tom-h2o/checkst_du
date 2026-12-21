@@ -1,6 +1,6 @@
-// Zustand der App: Daten aus dem Sheet, Lernstand, Einstellungen. Alles wird
+// Zustand der App: Daten vom Server, Lernstand, Einstellungen. Alles wird
 // sofort im Geraet gespeichert (offline nutzbar) und im Hintergrund mit dem
-// Sheet abgeglichen.
+// Server abgeglichen.
 import { useSyncExternalStore } from 'react'
 import { ApiError, api, setPassword } from './api.js'
 import { loadAudio } from './audio.js'
@@ -108,7 +108,7 @@ let state = {
   settings: { ...DEFAULT_SETTINGS, ...load('settings', {}) },
   deck: initialDeck, // aktiver Stapel; data, progress, days, dirty, tips, sync gehoeren zu ihm
   me: load('me', OWNER), // angemeldeter Nutzer: { name, owner }
-  players: load('players', []), // Namen aller Nutzer (Meeting-Spiel) // ob der Server ein Sheet dafuer hat
+  players: load('players', []), // Namen aller Nutzer (Meeting-Spiel)
   feedback: load('feedback', null), // Meldungen aller Nutzer (siehe api/feedback.js)
   feedbackSeen: load('feedbackSeen', {}), // je Name: wann der Feedback-Abschnitt zuletzt offen war
   proposals: load('proposals', null), // Wortvorschlaege (siehe api/proposals.js)
@@ -293,7 +293,7 @@ async function flushDeck(deck) {
 }
 
 /**
- * Uebertraegt Ausstehendes ans Sheet - zuerst den aktiven Stapel, dann die
+ * Uebertraegt Ausstehendes an den Server - zuerst den aktiven Stapel, dann die
  * uebrigen (dort kann etwas liegen, wenn offline gewechselt wurde).
  */
 export async function flushAll() {
@@ -497,7 +497,7 @@ export function clearLocalCache() {
 const STALE_MS = 5 * 60 * 1000
 
 // Wieder online: Ausstehendes uebertragen. App kommt in den Vordergrund:
-// neue Vokabeln aus dem Sheet holen, wenn der letzte Abruf etwas her ist.
+// neue Vokabeln vom Server holen, wenn der letzte Abruf etwas her ist.
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => flushAll())
   document.addEventListener('visibilitychange', () => {

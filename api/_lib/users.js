@@ -1,26 +1,25 @@
-// Nutzer der App "Checkst du?": das Blatt "Nutzer" im Sheet nennt Name und
-// Zugangscode. Wer sich mit dem App-Passwort anmeldet, ist der Besitzer; sein
-// Name steht in der Zeile mit dem Platzhalter OWNER_CODE (siehe isOwnerCode).
+// Nutzer der App "Checkst du?": Name und Zugangscode. Wer sich mit dem
+// App-Passwort anmeldet, ist der Besitzer; er hat keinen eigenen Code.
 import { randomInt } from 'node:crypto'
 import { HttpError } from './http.js'
-import { TABS } from './schema.js'
 import { getStore, isMock } from './store.js'
 
 const CACHE_MS = 30_000
 const MIN_CODE = 6
 
 /**
- * Platzhalter fuer den Besitzer. Neben OWNER_CODE ("APP-PASSWORT") gilt auch der Name der
+ * Platzhalter fuer den Besitzer im frueheren Google Sheet. Neben "APP-PASSWORT" gilt auch der Name der
  * Vercel-Variable (APP_PASSWORD) und jede Mischform aus Binde-/Unterstrich
  * und -WORT/-WORD - die beiden Schreibweisen sind leicht zu verwechseln.
  */
 export const isOwnerCode = (code) => /^APP[-_ ]?PASSWOR[TD]$/i.test(String(code ?? '').trim())
 
-/** Namen landen in Blatt-Titeln: Zeichen, die Sheets dort nicht erlaubt, fallen weg. */
+/** Namen ohne Sonderzeichen, die in Listen und Links stoeren. */
 export const cleanName = (value) =>
   String(value ?? '').replace(/[[\]*?:/\\']/g, '').replace(/\s+/g, ' ').trim().slice(0, 24)
 
 /**
+ * Liest die Nutzer aus dem frueheren Google Sheet (sheet.js).
  * @param {unknown[][]} rows  Zeilen des Blatts "Nutzer" ohne Kopfzeile
  * @returns {Array<{ name: string, code: string, owner: boolean }>} Besitzer zuerst
  */
@@ -51,21 +50,18 @@ export function usersFromRows(rows) {
 
 let cache = null
 
-/** Nach einer Aenderung am Blatt "Nutzer" sofort neu lesen. */
+/** Nach einer Aenderung sofort neu lesen. */
 export const forgetUsers = () => {
   cache = null
 }
 
-/** Alle Nutzer; ohne Blatt "Nutzer" (erster Start) nur der Besitzer. */
+/** Besitzer zuerst, sonst in der Reihenfolge des Anlegens. */
+export const ownerFirst = (users) => [...users].sort((a, b) => b.owner - a.owner)
+
+/** Alle Nutzer, der Besitzer zuerst. */
 export async function readUsers(store = getStore()) {
   if (cache && !isMock() && Date.now() - cache.at < CACHE_MS) return cache.users
-  let rows = []
-  try {
-    ;[rows] = await store.read([{ tab: TABS.nutzer.title, range: 'A2:B' }])
-  } catch {
-    // Das Blatt entsteht beim ersten Laden der Daten.
-  }
-  const users = usersFromRows(rows)
+  const users = ownerFirst((await store.load('users')).users)
   cache = { at: Date.now(), users }
   return users
 }
@@ -105,61 +101,55 @@ export function newCode(taken = new Set(), random = randomInt) {
   }
 }
 
-/** Rohzeilen des Blatts "Nutzer" mit Zeilennummer; leere Zeilen fallen weg. */
-async function readRows(store) {
-  const [rows] = await store.read([{ tab: TABS.nutzer.title, range: 'A2:B' }])
-  return rows
-    .map((r, i) => ({ row: i + 2, name: cleanName(r[0]), code: String(r[1] ?? '').trim() }))
-    .filter((r) => r.name || r.code)
-}
-
-/**
- * Mitspieler fuer die Verwaltung in der App (nur Besitzer): Name, Code und ob
- * die Zeile gueltig ist. Der Besitzer meldet sich mit dem App-Passwort an und
- * hat keinen eigenen Code.
- */
+/** Mitspieler fuer die Verwaltung in der App (nur Besitzer): Name und Code. */
 export async function listUsers(store) {
-  const users = usersFromRows((await readRows(store)).map((r) => [r.name, r.code]))
-  return users.map((u) => ({ name: u.name, owner: u.owner, code: u.owner ? '' : u.code }))
+  return ownerFirst((await store.load('users')).users)
 }
 
-const notFound = () => new HttpError(404, 'not_found', 'Diese Person gibt es im Blatt „Nutzer“ nicht.')
+const notFound = () => new HttpError(404, 'not_found', 'Diese Person gibt es nicht mehr.')
 
-async function findRow(store, name) {
-  const rows = await readRows(store)
+async function findUser(store, name) {
+  const { users } = await store.load('users')
   const key = cleanName(name).toLowerCase()
-  const hit = rows.find((r) => r.name.toLowerCase() === key)
-  return { rows, hit }
+  return { hit: users.find((u) => u.name.toLowerCase() === key), codes: new Set(users.map((u) => u.code)) }
+}
+
+/** Aendert die Nutzer; der Zwischenspeicher gilt danach nicht mehr. */
+async function changeUsers(store, run) {
+  const result = await store.locked('users', run)
+  forgetUsers()
+  return result
 }
 
 /** Neue Person mit frischem Code anlegen. */
 export async function addUser(store, name) {
   const clean = cleanName(name)
   if (!clean) throw new HttpError(400, 'bad_request', 'Bitte einen Namen eingeben.')
-  const { rows, hit } = await findRow(store, clean)
-  if (hit) throw new HttpError(409, 'name_taken', `„${hit.name}“ gibt es schon. Nimm einen anderen Namen, z. B. mit Nachnamen-Initial.`)
-  const code = newCode(new Set(rows.map((r) => r.code)))
-  await store.append(TABS.nutzer.title, [[clean, code]])
-  forgetUsers()
-  return { name: clean, code }
+  return changeUsers(store, async (tx) => {
+    const { hit, codes } = await findUser(tx, clean)
+    if (hit) throw new HttpError(409, 'name_taken', `„${hit.name}“ gibt es schon. Nimm einen anderen Namen, z. B. mit Nachnamen-Initial.`)
+    const code = newCode(codes)
+    await tx.save('users', [{ name: clean, code, owner: false }])
+    return { name: clean, code }
+  })
 }
 
 /** Neuen Code fuer eine Person erzeugen; der alte gilt sofort nicht mehr. */
-export async function resetCode(store, name) {
-  const { rows, hit } = await findRow(store, name)
-  if (!hit) throw notFound()
-  if (isOwnerCode(hit.code)) throw new HttpError(400, 'owner', 'Du meldest dich mit dem App-Passwort an – das änderst du in Vercel.')
-  const code = newCode(new Set(rows.map((r) => r.code)))
-  await store.write([{ tab: TABS.nutzer.title, row: hit.row, values: [[hit.name, code]] }])
-  forgetUsers()
-  return { name: hit.name, code }
-}
+export const resetCode = (store, name) =>
+  changeUsers(store, async (tx) => {
+    const { hit, codes } = await findUser(tx, name)
+    if (!hit) throw notFound()
+    if (hit.owner) throw new HttpError(400, 'owner', 'Du meldest dich mit dem App-Passwort an – das änderst du in Vercel.')
+    const code = newCode(codes)
+    await tx.save('users', [{ ...hit, code }])
+    return { name: hit.name, code }
+  })
 
-/** Person entfernen: Sie kann sich nicht mehr anmelden; Lernstand und Punkte bleiben im Sheet. */
-export async function removeUser(store, name) {
-  const { hit } = await findRow(store, name)
-  if (!hit) throw notFound()
-  if (isOwnerCode(hit.code)) throw new HttpError(400, 'owner', 'Dich selbst kannst du nicht entfernen.')
-  await store.clear([{ tab: TABS.nutzer.title, range: `A${hit.row}:B${hit.row}` }])
-  forgetUsers()
-}
+/** Person entfernen: Sie kann sich nicht mehr anmelden; Lernstand und Punkte bleiben gespeichert. */
+export const removeUser = (store, name) =>
+  changeUsers(store, async (tx) => {
+    const { hit } = await findUser(tx, name)
+    if (!hit) throw notFound()
+    if (hit.owner) throw new HttpError(400, 'owner', 'Dich selbst kannst du nicht entfernen.')
+    await tx.remove('users', { name: hit.name })
+  })

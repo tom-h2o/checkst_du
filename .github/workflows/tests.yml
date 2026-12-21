@@ -1,6 +1,6 @@
 # Prueft jeden Pull Request und jeden Stand auf main: Unit-Tests, Build und
-# ein Durchlauf im Browser. Braucht keine Secrets, die Tests laufen mit einem
-# Test-Sheet im Arbeitsspeicher.
+# ein Durchlauf im Browser. Braucht keine Secrets, die Tests laufen mit einer
+# Test-Datenbank im Arbeitsspeicher.
 name: Tests
 
 on:

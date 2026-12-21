@@ -5,18 +5,19 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 /**
  * Bedient /api/* im Dev-Server mit denselben Handlern, die auf Vercel als
- * Serverless-Funktionen laufen. Ohne Google-Zugangsdaten in .env.local wird
- * ein Test-Sheet im Arbeitsspeicher benutzt.
+ * Serverless-Funktionen laufen. Ohne DATABASE_URL in .env.local laeuft dazu
+ * ein echtes Postgres im Arbeitsspeicher (PGlite).
  */
 function localApi() {
   return {
     name: 'checkstdu-local-api',
     apply: 'serve',
-    configureServer(server) {
+    async configureServer(server) {
       Object.assign(process.env, loadEnv(server.config.mode, process.cwd(), ''))
-      if (!process.env.GOOGLE_SERVICE_ACCOUNT_JSON && process.env.MOCK_SHEET !== '0') {
-        process.env.MOCK_SHEET = '1'
-        server.config.logger.info('  Checkst du?: keine Google-Zugangsdaten – verwende Test-Sheet im Speicher.')
+      if (!process.env.DATABASE_URL) {
+        const { openTestDb } = await import('./tests/db.js')
+        await openTestDb()
+        server.config.logger.info('  Checkst du?: keine DATABASE_URL – verwende eine Test-Datenbank im Speicher.')
       }
 
       server.middlewares.use(async (req, res, next) => {

@@ -1,4 +1,4 @@
-// /api/proposals - Wortvorschlaege (Blatt "Vorschlaege").
+// /api/proposals - Wortvorschlaege.
 //   GET   offene Vorschlaege aller und die eigenen entschiedenen
 //   POST  action "create"   { term, meaning, note?, ex?, exGloss?, topic?, flag?, claude? }
 //                           vom Besitzer: Wort kommt direkt ins Woerterbuch
@@ -8,7 +8,6 @@
 // Die Antwort ist immer die neue Liste; nach create/accept steht die Wort-ID in "wordId".
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { withSchema } from './_lib/schema.js'
 import { audioConfigured, audioForWord } from './_lib/tts.js'
 import { acceptProposal, createProposal, loadProposals, rejectProposal, withdrawProposal } from './_lib/proposals.js'
 
@@ -36,13 +35,6 @@ export async function proposalAction(store, me, b) {
 }
 
 export default endpoint({
-  async GET(req) {
-    const store = getStore()
-    return withSchema(store, async () => ({ items: await loadProposals(store, req.user) }))
-  },
-
-  async POST(req) {
-    const store = getStore()
-    return withSchema(store, () => proposalAction(store, req.user, body(req)))
-  },
+  GET: async (req) => ({ items: await loadProposals(getStore(), req.user) }),
+  POST: (req) => proposalAction(getStore(), req.user, body(req)),
 })

@@ -1,16 +1,13 @@
 // Rundenprotokoll fuer den Besitzer: Zeitstrahl ohne Woerter.
 import { describe, expect, it } from 'vitest'
-import { createMockStore } from '../api/_lib/mock.js'
-import { OWNER_CODE, ensureSchema } from '../api/_lib/schema.js'
+import { freshStore } from './db.js'
 import { addTip, chooseWord, drawWords, evaluate, loadGame, redrawWords, resolveChallenge, restartRound, roundProtocol } from '../api/_lib/game.js'
 
 const at = (iso) => new Date(iso)
 const rng = () => 0.42
 
 async function setup() {
-  const store = createMockStore({ tabs: [] })
-  await ensureSchema(store)
-  await store.write([{ tab: 'Nutzer', row: 2, values: [['Tom', OWNER_CODE], ['Anna', 'anna-code-1'], ['Ben', 'ben-code-22']] }])
+  const store = await freshStore(['Tom', 'Anna', 'Ben'])
   const protocol = async (time) => roundProtocol(evaluate(await loadGame(store), at(time)))
   return { store, protocol }
 }

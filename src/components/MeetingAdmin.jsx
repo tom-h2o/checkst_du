@@ -11,7 +11,7 @@ const SELECTIONS = [
 ]
 
 const SELECTION_HINT = {
-  all: 'Alle Wörter im Sheet.',
+  all: 'Alle Wörter im Wörterbuch.',
   year: 'Nur Wörter aus der Auswahl zum Jugendwort des Jahres.',
   winner: 'Nur die Jugendwörter des Jahres selbst.',
 }
@@ -66,7 +66,7 @@ export function SelectionAndTopics({ filter, vocab, onChange, disabled = false }
 
 /**
  * Wortpool und Meeting-Termin des Spiels - nur fuer den Besitzer. Gilt fuer
- * alle Mitspieler und wird im Sheet gespeichert (Blatt "Einstellungen").
+ * alle Mitspieler und wird auf dem Server gespeichert.
  * Erreichbar in den Einstellungen und im Spiel unter "Spiel verwalten".
  */
 export default function MeetingAdmin({ deck, vocab }) {

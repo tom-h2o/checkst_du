@@ -6,15 +6,15 @@
 
 **Kollegen einladen:** In der App unter **Einstellungen → Mitspieler** (nur für den Besitzer):
 
-- **Hinzufügen:** Name eingeben – die App erzeugt einen zufälligen, gut lesbaren Code wie `fuchs-melone-427` und trägt beides ins Blatt „Nutzer“ ein.
+- **Hinzufügen:** Name eingeben – die App erzeugt einen zufälligen, gut lesbaren Code wie `fuchs-melone-427`.
 - **Einladen:** teilt (oder kopiert) eine Nachricht mit Einladungslink und Code. Der Link (`https://checkstdu.040labs.de/?code=…`, änderbar mit der Vercel-Variable `VITE_APP_URL`) meldet direkt an; der Code steht dabei, weil sich auf dem iPhone die App auf dem Home-Bildschirm die Anmeldung aus Safari nicht immer merkt.
 - **Neuer Code:** Der alte Code (und Link) gilt sofort nicht mehr, z. B. wenn jemand seinen Code weitergegeben hat.
-- **Entfernen:** Die Person kann sich nicht mehr anmelden; Lernstand und Punkte bleiben im Sheet.
+- **Entfernen:** Die Person kann sich nicht mehr anmelden; Lernstand und Punkte bleiben gespeichert.
 
-Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten. Du selbst meldest dich mit dem `APP_PASSWORD` aus Vercel an. Im Blatt „Nutzer“ steht deine Zeile mit `APP-PASSWORT` (auch `APP_PASSWORD` wird erkannt) und dem Namen „Ich“ – **trag dort zuerst deinen Namen ein**, bevor ihr spielt; Punkte hängen am Namen. Von Hand eingetragene Codes funktionieren weiterhin (mindestens sechs Zeichen, eindeutig). Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
+Nach zehn falschen Codes innerhalb von zehn Minuten muss man eine Minute warten. Du selbst meldest dich mit dem `APP_PASSWORD` aus Vercel an. Deinen Namen im Spiel legt `OWNER_NAME` beim ersten Start fest. Namen nachträglich zu ändern trennt die Person von ihrem Lernstand und ihren Punkten.
 
-- Lernstand und Verlauf aller stehen in den gemeinsamen Blättern „Lernstand“ und „Verlauf“; die Spalte `Nutzer` nennt, wem eine Zeile gehört. Wortliste, Runden, Challenges und Tipps sind ohnehin gemeinsam.
-- Die Codes stehen lesbar im Sheet, und du siehst dort den Lernstand aller – und die geheimen Wörter der laufenden Runde. Nimm zufällige Codes, keine Reihe wie `team1`, `team2`: Wer einen fremden Code errät, sieht das Wort dieser Person. Die Lern-Erinnerung gibt es nur für dich, Spiel-Nachrichten für alle.
+- Jede Person hat ihren eigenen Lernstand. Wörterbuch, Runden und Tipps sind gemeinsam.
+- Die Codes stehen lesbar in der Datenbank, ebenso die geheimen Wörter der laufenden Runde. Beides sieht nur, wer Zugang zu deinem Neon- oder Vercel-Konto hat. Die Lern-Erinnerung gibt es nur für dich, Spiel-Nachrichten für alle.
 
 **Das Meeting-Spiel** läuft in Wochenrunden:
 
@@ -36,14 +36,12 @@ Beim ersten Öffnen des Spiels zeigt die App eine animierte Kurzanleitung in sec
 
 **Spiel verwalten (nur Besitzer):** Alles, was du als Besitzer am Spiel einstellst und steuerst, steht an einer Stelle: in der Meeting-Übersicht über das **Zahnrad oben rechts** (oder „Spiel verwalten“ auf der Startseite). Dort siehst du den Stand der Runde (Phase, Meeting, wer ein Wort hat) und findest Proberunde, Runde schließen, Runde neu starten sowie Wortpool und Termin. Jede Aktion bestätigt die App kurz. Mitspieler verwaltest du weiter unter **Einstellungen → Mitspieler**.
 
-**Wortpool und Termin (nur Besitzer):** Unter **Spiel verwalten** (oder **Einstellungen → Meeting-Spiel · Wortpool und Termin**) legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen) und wann das Meeting ist (Wochentag und Uhrzeit). Beides gilt für alle Mitspieler und steht im Blatt „Einstellungen“ unter `meeting_filter` und `meeting_termin`. Derbe, abwertende und sexuelle Wörter werden nie gezogen; schon untergebrachte (im ganzen Team) seltener.
+**Wortpool und Termin (nur Besitzer):** Unter **Spiel verwalten** (oder **Einstellungen → Meeting-Spiel · Wortpool und Termin**) legst du fest, aus welchen Wörtern gezogen wird (alle, Auswahl zum Jugendwort des Jahres oder nur Gewinner, dazu Themen) und wann das Meeting ist (Wochentag und Uhrzeit). Beides gilt für alle Mitspieler. Derbe, abwertende und sexuelle Wörter werden nie gezogen; schon untergebrachte (im ganzen Team) seltener.
 
 **Proberunde und vorzeitiger Schluss (nur Besitzer):** unter **Spiel verwalten**.
 
 - **Proberunde starten:** zum Vorführen und Ausprobieren, jederzeit. Sie läuft wie eine echte Runde, aber „Untergebracht“ geht sofort, es gibt keinen Countdown und keine Punkte. Sie endet, wenn du sie beendest, wenn alle Mitspieler abgehakt und getippt haben, spätestens nach zwei Stunden. Solange sie läuft, sehen alle die Proberunde; die Wochenrunde ruht und geht danach unverändert weiter (ihr Countdown läuft allerdings weiter – starte während des echten Countdowns keine Proberunde).
 - **Runde jetzt schließen:** löst die laufende Wochenrunde sofort auf, z. B. wenn das Meeting ausfällt oder früh endet. Wer nicht abgehakt hat, hat „nicht geschafft“. Die nächste Runde beginnt wie immer am Freitag um 16 Uhr.
-- **Runde neu starten:** öffnet die Runde dieser Woche wieder und beginnt sie von vorn – auch nach „Runde jetzt schließen“. Alle Challenges und Tipps dieser Runde werden verworfen: Sie bleiben im Sheet stehen, in der Spalte `Runde` als „… neu gestartet“ markiert, und zählen nicht. Danach können alle neu ziehen, auch wer heute schon zurückgegeben hat.
+- **Runde neu starten:** öffnet die Runde dieser Woche wieder und beginnt sie von vorn – auch nach „Runde jetzt schließen“. Alle Challenges und Tipps dieser Runde werden verworfen: Sie bleiben fürs Rundenprotokoll gespeichert, zählen aber nicht. Danach können alle neu ziehen, auch wer heute schon zurückgegeben hat.
 
-Beides steht im Blatt „Einstellungen“ (`proberunde`, `runden_geschlossen`); Proberunden tragen in den Blättern die Runden-ID `probe-…`.
-
-Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Runde zählt für den Monat, in dem sie schließt. Die Zeilen in den Blättern „Challenges“ und „Tipps“ schreibt die App; eine Zeile zu löschen macht den Zug ungeschehen (so lässt sich z. B. ein versehentliches „Untergebracht“ zurücknehmen: Status wieder auf `offen`, Spalte `Erledigt` leeren).
+Die **Rangliste** zeigt die Punkte des laufenden Monats und insgesamt; eine Runde zählt für den Monat, in dem sie schließt. Ein versehentliches „Untergebracht“ lässt sich in der [Datenbank](datenbank.md) zurücknehmen: in `challenges` den `status` wieder auf `offen` setzen und `done` leeren.

@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockStore } from '../api/_lib/mock.js'
-import { ensureSchema } from '../api/_lib/schema.js'
-import { slangFromRow } from '../api/_lib/rows.js'
-import { TABS, dataRange } from '../api/_lib/schema.js'
+import { all, freshStore } from './db.js'
 import {
   DEFAULT_VOICE, MAX_CHARS, audioForWord, audioMap, audioPath, cleanText, ensureAudio, forgetListing, synthesize, syncAudio, wordTexts,
 } from '../api/_lib/tts.js'
@@ -22,10 +19,7 @@ function fakeFiles() {
   }
 }
 
-async function wordsOf(store) {
-  const [rows] = await store.read([{ tab: TABS.woerter.title, range: dataRange(TABS.woerter) }])
-  return rows.map(slangFromRow).filter((w) => w.id && w.term)
-}
+const wordsOf = (store) => all(store, 'words')
 
 describe('Aussprache-Dateien (Server)', () => {
   beforeEach(() => forgetListing())
@@ -82,8 +76,7 @@ describe('Aussprache-Dateien (Server)', () => {
   })
 
   it('erzeugt fehlende Dateien fuer alle Woerter und liefert die Zuordnung', async () => {
-    const store = createMockStore({ tabs: [] })
-    await ensureSchema(store)
+    const store = await freshStore()
     const expected = wordTexts(await wordsOf(store))
     expect(expected.length).toBeGreaterThan(50)
 
@@ -107,8 +100,7 @@ describe('Aussprache-Dateien (Server)', () => {
   })
 
   it('macht nach einem abgelehnten Text mit den uebrigen weiter', async () => {
-    const store = createMockStore({ tabs: [] })
-    await ensureSchema(store)
+    const store = await freshStore()
     const files = fakeFiles()
     let calls = 0
     const synth = async () => {
@@ -122,8 +114,7 @@ describe('Aussprache-Dateien (Server)', () => {
   })
 
   it('erzeugt nach dem Annehmen genau die Dateien des neuen Worts', async () => {
-    const store = createMockStore({ tabs: [] })
-    await ensureSchema(store)
+    const store = await freshStore()
     const [word] = await wordsOf(store)
     const files = fakeFiles()
     const synth = vi.fn(async () => Buffer.from('mp3'))
@@ -133,8 +124,7 @@ describe('Aussprache-Dateien (Server)', () => {
   })
 
   it('hoert auf, wenn die Zeit um ist, und macht beim naechsten Mal weiter', async () => {
-    const store = createMockStore({ tabs: [] })
-    await ensureSchema(store)
+    const store = await freshStore()
     const files = fakeFiles()
     let t = 0
     const synth = async () => {
@@ -149,8 +139,7 @@ describe('Aussprache-Dateien (Server)', () => {
   })
 
   it('bricht ab, wenn die Google-API nicht freigeschaltet ist', async () => {
-    const store = createMockStore({ tabs: [] })
-    await ensureSchema(store)
+    const store = await freshStore()
     const files = fakeFiles()
     const synth = vi.fn(async () => {
       throw Object.assign(new Error('nicht verfuegbar'), { code: 'tts_unavailable' })

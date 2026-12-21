@@ -2,51 +2,20 @@
 // Alle sehen alle Meldungen (die Gruppe kennt sich), "Ich auch" zaehlt, wen
 // es noch betrifft. Status und Antwort setzt nur der Besitzer; loeschen darf
 // die meldende Person und der Besitzer. Geloescht wird nur als Status, die
-// Zeile bleibt im Sheet stehen.
+// Meldung bleibt gespeichert.
 import { randomBytes } from 'node:crypto'
 import { HttpError } from './http.js'
-import { TABS, dataRange } from './schema.js'
 import { stamp } from './rounds.js'
 import { readSettings, sendToOwner } from './push.js'
 
-const TAB = TABS.feedback
 export const KINDS = { idea: 'Verbesserung', bug: 'Fehler' }
 export const STATUS = { open: 'offen', done: 'erledigt', deleted: 'gelöscht' }
 export const MAX_TEXT = 2000
 export const MAX_REPLY = 1000
 
 const str = (v) => String(v ?? '').trim()
-const names = (v) => str(v).split(',').map((n) => n.trim()).filter(Boolean)
-const kindOf = (label) => Object.keys(KINDS).find((k) => KINDS[k] === label) ?? 'idea'
 
-export const feedbackFromRow = (r, row) => ({
-  row,
-  id: str(r[0]),
-  at: str(r[1]),
-  user: str(r[2]),
-  kind: kindOf(str(r[3])),
-  text: str(r[4]),
-  device: str(r[5]),
-  version: str(r[6]),
-  status: str(r[7]) || STATUS.open,
-  reply: str(r[8]),
-  replyAt: str(r[9]),
-  votes: names(r[10]),
-  changedAt: str(r[11]),
-})
-
-const feedbackToRow = (f) => [
-  f.id, f.at, f.user, KINDS[f.kind], f.text, f.device, f.version,
-  f.status, f.reply, f.replyAt, f.votes.join(', '), f.changedAt,
-]
-
-export async function loadFeedback(store) {
-  const [rows] = await store.read([{ tab: TAB.title, range: dataRange(TAB) }])
-  return feedbackFromRows(rows)
-}
-
-/** Datenzeilen (ohne Kopfzeile) -> Meldungen; im Sheet beginnen sie bei Zeile 2. */
-export const feedbackFromRows = (rows) => rows.map((r, i) => feedbackFromRow(r, i + 2)).filter((f) => f.id)
+export const loadFeedback = async (store) => (await store.load('feedback')).feedback
 
 /**
  * Was ein Nutzer sieht: alles ausser Geloeschtem, offene zuerst, darin die
@@ -75,16 +44,13 @@ export function feedbackView(list, me) {
     }))
 }
 
-async function save(store, f) {
-  await store.write([{ tab: TAB.title, row: f.row, values: [feedbackToRow(f)] }])
-}
-
-/** Sucht die Meldung frisch im Sheet - Zeilen koennen dort verschoben worden sein. */
-async function find(store, id) {
-  const f = (await loadFeedback(store)).find((x) => x.id === str(id))
-  if (!f || f.status === STATUS.deleted) throw new HttpError(404, 'not_found', 'Diese Meldung gibt es nicht mehr.')
-  return f
-}
+/** Aendert eine Meldung: `change` bekommt den aktuellen Stand und nennt die neuen Werte. */
+const update = (store, id, change) =>
+  store.locked('feedback', async (tx) => {
+    const [f] = (await tx.load(['feedback', { id: str(id) }])).feedback
+    if (!f || f.status === STATUS.deleted) throw new HttpError(404, 'not_found', 'Diese Meldung gibt es nicht mehr.')
+    await tx.save('feedback', [{ ...f, ...change(f) }])
+  })
 
 /** Neue Meldung. Der Besitzer bekommt eine Push-Nachricht, wenn er sie eingeschaltet hat. */
 export async function createFeedback(store, me, input, now = new Date()) {
@@ -107,7 +73,7 @@ export async function createFeedback(store, me, input, now = new Date()) {
     votes: [],
     changedAt: '',
   }
-  await store.append(TAB.title, [feedbackToRow(f)])
+  await store.save('feedback', [f])
   if (!me.owner) await notifyOwner(store, f)
   return f
 }
@@ -137,18 +103,17 @@ export function notifyOwner(store, f, send = sendToOwner, limit = 4000) {
 }
 
 /** "Ich auch" an- oder abschalten; nicht bei der eigenen Meldung. */
-export async function toggleVote(store, me, id) {
-  const f = await find(store, id)
-  if (f.user === me.name) throw new HttpError(400, 'own_feedback', 'Bei deiner eigenen Meldung geht „Ich auch“ nicht.')
-  const votes = f.votes.includes(me.name) ? f.votes.filter((n) => n !== me.name) : [...f.votes, me.name]
-  await save(store, { ...f, votes })
-}
+export const toggleVote = (store, me, id) =>
+  update(store, id, (f) => {
+    if (f.user === me.name) throw new HttpError(400, 'own_feedback', 'Bei deiner eigenen Meldung geht „Ich auch“ nicht.')
+    return { votes: f.votes.includes(me.name) ? f.votes.filter((n) => n !== me.name) : [...f.votes, me.name] }
+  })
 
-export async function deleteFeedback(store, me, id) {
-  const f = await find(store, id)
-  if (!me.owner && f.user !== me.name) throw new HttpError(403, 'not_yours', 'Löschen kann nur, wer gemeldet hat.')
-  await save(store, { ...f, status: STATUS.deleted })
-}
+export const deleteFeedback = (store, me, id) =>
+  update(store, id, (f) => {
+    if (!me.owner && f.user !== me.name) throw new HttpError(403, 'not_yours', 'Löschen kann nur, wer gemeldet hat.')
+    return { status: STATUS.deleted }
+  })
 
 function ownerOnly(me) {
   if (!me.owner) throw new HttpError(403, 'owner_only', 'Das kann nur der Besitzer der App.')
@@ -157,8 +122,7 @@ function ownerOnly(me) {
 /** Erledigt bzw. wieder offen (nur Besitzer). */
 export async function setDone(store, me, id, done, now = new Date()) {
   ownerOnly(me)
-  const f = await find(store, id)
-  await save(store, { ...f, status: done ? STATUS.done : STATUS.open, changedAt: stamp(now) })
+  await update(store, id, () => ({ status: done ? STATUS.done : STATUS.open, changedAt: stamp(now) }))
 }
 
 /** Antwort setzen, aendern oder mit leerem Text entfernen (nur Besitzer). */
@@ -166,6 +130,5 @@ export async function setReply(store, me, id, text, now = new Date()) {
   ownerOnly(me)
   const reply = str(text)
   if (reply.length > MAX_REPLY) throw new HttpError(400, 'too_long', `Höchstens ${MAX_REPLY} Zeichen.`)
-  const f = await find(store, id)
-  await save(store, { ...f, reply, replyAt: reply ? stamp(now) : '', changedAt: stamp(now) })
+  await update(store, id, () => ({ reply, replyAt: reply ? stamp(now) : '', changedAt: stamp(now) }))
 }

@@ -2,19 +2,9 @@
 
 [Zurück zur Übersicht](../README.md)
 
-Einmalig, etwa 20 Minuten. Du brauchst ein Google-Konto, ein Vercel-Konto und einen Anthropic-API-Key.
+Einmalig, etwa 10 Minuten. Du brauchst ein Vercel-Konto und einen Anthropic-API-Key.
 
-## 1. Google-Service-Account und Sheet
-
-1. In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen.
-2. Unter **APIs & Dienste → Bibliothek** die **Google Sheets API** aktivieren.
-3. Unter **IAM & Verwaltung → Dienstkonten** ein Dienstkonto erstellen. Rollen braucht es keine.
-4. Im Dienstkonto unter **Schlüssel → Schlüssel hinzufügen → JSON** eine Schlüsseldatei herunterladen.
-5. In Google Drive ein leeres Google Sheet anlegen, **Freigeben** wählen und die E-Mail-Adresse des Dienstkontos (`…@….iam.gserviceaccount.com`) als **Mitbearbeiter** eintragen.
-
-Beim ersten Öffnen legt die App die Blätter an und füllt „Jugendwoerter“ mit einer Startliste von rund 155 Wörtern (siehe [Das Sheet](google-sheet.md)).
-
-## 2. Auf Vercel deployen
+## 1. Auf Vercel deployen
 
 1. Auf [vercel.com/new](https://vercel.com/new) dieses Repository importieren. Vercel erkennt Vite von selbst.
 2. Unter **Environment Variables** eintragen:
@@ -22,13 +12,17 @@ Beim ersten Öffnen legt die App die Blätter an und füllt „Jugendwoerter“ 
    | Variable | Wert |
    | --- | --- |
    | `APP_PASSWORD` | frei gewähltes, langes Passwort – damit meldest du dich als Besitzer an |
-   | `GOOGLE_SHEET_ID` | der Teil der Sheet-URL zwischen `/d/` und `/edit` |
-   | `GOOGLE_SERVICE_ACCOUNT_JSON` | der gesamte Inhalt der Schlüsseldatei aus Schritt 1 |
+   | `OWNER_NAME` | dein Name im Spiel (gilt nur beim ersten Start) |
    | `ANTHROPIC_API_KEY` | API-Key aus der [Claude Console](https://platform.claude.com/) |
 
 3. Deployen. Vercel veröffentlicht den Branch `main`.
 
 Claude läuft standardmäßig mit `claude-sonnet-5-5`; mit `ANTHROPIC_MODEL=claude-opus-5-5` wird es gründlicher, aber langsamer und teurer, mit `claude-haiku-5-5` noch schneller und günstiger. Ist `ANTHROPIC_MODEL` in Vercel gesetzt, gilt dieser Wert. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
+
+## 2. Datenbank verbinden
+
+1. In Vercel im Projekt unter **Storage → Create Database** die Datenbank **Neon** anlegen, Region Frankfurt, und mit dem Projekt verbinden. Vercel trägt `DATABASE_URL` selbst ein.
+2. Neu deployen und die App öffnen. Sie legt die Tabellen an und füllt das Wörterbuch mit einer Startliste von rund 155 Wörtern (siehe [Die Datenbank](datenbank.md)).
 
 ## 3. Auf dem iPhone installieren
 
@@ -64,7 +58,8 @@ Den Takt gibt [Vercel Schedules](https://vercel.com/docs/schedules) vor: Der Zei
 
 Ohne diesen Schritt liest die App mit der Stimme des Geräts vor – die bleibt bei stummem iPhone still. Mit ihm kommt die Aussprache als MP3 von Google Cloud Text-to-Speech (Stimme `de-DE-Chirp3-HD-Kore`, änderbar mit `TTS_VOICE`) und klingt auch bei stummem iPhone.
 
-1. **Google Cloud:** Im Projekt des Service-Accounts aus Schritt 1 die [Cloud Text-to-Speech API](https://console.cloud.google.com/apis/library/texttospeech.googleapis.com) aktivieren. Google verlangt dafür ein Rechnungskonto (Kreditkarte). Bis 1 Mio. Zeichen im Monat ist Chirp 3 HD kostenlos ([Preise](https://cloud.google.com/text-to-speech/pricing)); alle Wörter samt Beispielsätzen sind rund 7 000 Zeichen und werden nur einmal erzeugt. Zur Sicherheit unter **Abrechnung → Budgets und Benachrichtigungen** ein Budget von 1 € mit Warnung anlegen.
-2. **Vercel:** Im Projekt unter **Storage → Create → Blob** einen Speicher mit Zugriff **Public** anlegen und mit dem Projekt verbinden. Vercel setzt dabei `BLOB_READ_WRITE_TOKEN` (oder bei neueren Speichern `BLOB_STORE_ID`). Danach neu deployen.
+1. **Service-Account:** In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt und unter **IAM & Verwaltung → Dienstkonten** ein Dienstkonto anlegen (Rollen braucht es keine). Dort unter **Schlüssel → Schlüssel hinzufügen → JSON** die Schlüsseldatei herunterladen und ihren ganzen Inhalt in Vercel als `GOOGLE_SERVICE_ACCOUNT_JSON` eintragen.
+2. **Google Cloud:** Im selben Projekt die [Cloud Text-to-Speech API](https://console.cloud.google.com/apis/library/texttospeech.googleapis.com) aktivieren. Google verlangt dafür ein Rechnungskonto (Kreditkarte). Bis 1 Mio. Zeichen im Monat ist Chirp 3 HD kostenlos ([Preise](https://cloud.google.com/text-to-speech/pricing)); alle Wörter samt Beispielsätzen sind rund 7 000 Zeichen und werden nur einmal erzeugt. Zur Sicherheit unter **Abrechnung → Budgets und Benachrichtigungen** ein Budget von 1 € mit Warnung anlegen.
+3. **Vercel:** Im Projekt unter **Storage → Create → Blob** einen Speicher mit Zugriff **Public** anlegen und mit dem Projekt verbinden. Vercel setzt dabei `BLOB_READ_WRITE_TOKEN` (oder bei neueren Speichern `BLOB_STORE_ID`). Danach neu deployen.
 
 Die Dateien entstehen von selbst: für alle Wörter, die noch keine haben, sobald der Besitzer die App öffnet (je Mal bis 25 Sekunden) und stündlich über `/api/cron`, falls Schritt 4 eingerichtet ist; sofort nach einem angenommenen Wortvorschlag und sonst beim ersten Antippen (z. B. neue Beispielsätze von Claude). Jede Datei liegt danach dauerhaft in Vercel Blob; welche es gibt, steht in einer Index-Datei (`aussprache/index.json`), damit die App ohne teure Listen-Abfragen auskommt (Hobby: 2 000 „Advanced Operations“ im Monat). Ob alles klappt, zeigt die Antwort von `/api/tts` (beim Besitzer unter `sync`) bzw. `/api/cron` unter `audio`, z. B. `created`, `remaining`, `error`. Die App lädt alle einmal herunter und hat sie dann auch offline. Klappt etwas nicht, nimmt sie die Stimme des Geräts.

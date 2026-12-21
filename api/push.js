@@ -9,7 +9,6 @@
 // am Lernstand des Besitzers und geht an seine Geraete.
 import { HttpError, body, endpoint, ownerOnly, text } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { withSchema } from './_lib/schema.js'
 import {
   cleanSubscription, deviceOf, ownsDevice, readSettings, reminderConfig, sendPush, subscriptionKey, vapid, writeSettings,
 } from './_lib/push.js'
@@ -58,7 +57,7 @@ export async function pushAction(store, me, b, send = sendPush) {
 
   let after = settings
   if (Object.keys(values).length) {
-    await writeSettings(store, settings, values)
+    await writeSettings(store, values)
     after = await readSettings(store)
   }
   const result = describe(after, me, current)
@@ -68,13 +67,6 @@ export async function pushAction(store, me, b, send = sendPush) {
 }
 
 export default endpoint({
-  async GET(req) {
-    const store = getStore()
-    return withSchema(store, async () => describe(await readSettings(store), req.user))
-  },
-
-  async POST(req) {
-    const store = getStore()
-    return withSchema(store, () => pushAction(store, req.user, body(req)))
-  },
+  GET: async (req) => describe(await readSettings(getStore()), req.user),
+  POST: (req) => pushAction(getStore(), req.user, body(req)),
 })

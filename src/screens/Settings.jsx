@@ -347,12 +347,12 @@ export default function Settings({ focus }) {
 
       <Section
         title="Daten"
-        hint={`${me.name ? `Angemeldet als ${me.name} · ` : ''}${data.vocab.length} Wörter im Sheet · letzter Abgleich: ${lastSync}${pending ? ` · ${pending} ausstehend` : ''}`}
+        hint={`${me.name ? `Angemeldet als ${me.name} · ` : ''}${data.vocab.length} Wörter · letzter Abgleich: ${lastSync}${pending ? ` · ${pending} ausstehend` : ''}`}
       >
         {sync.status === 'error' && <p role="alert" className="mb-3 rounded-2xl bg-bad-soft px-4 py-3 text-sm text-bad">{sync.message}</p>}
         <div className="grid gap-2">
           <Button variant="secondary" disabled={sync.status === 'syncing'} onClick={() => refresh()}>
-            {sync.status === 'syncing' ? <Spinner /> : 'Jetzt mit dem Sheet abgleichen'}
+            {sync.status === 'syncing' ? <Spinner /> : 'Jetzt abgleichen'}
           </Button>
           <Button variant="outline" disabled={pending > 0} onClick={() => clearLocalCache()}>
             Lokale Daten neu laden

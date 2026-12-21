@@ -30,7 +30,7 @@ export function topicsOf(vocab) {
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([topic]) => topic)
 }
 
-/** Ausgewaehlte Themen, die es im Sheet noch gibt; leer heisst: alle. */
+/** Ausgewaehlte Themen, die es noch gibt; leer heisst: alle. */
 export const activeTopics = (filter, vocab) => {
   const known = new Set(vocab.map((w) => w.topic))
   return filter.topics.filter((t) => known.has(t))
