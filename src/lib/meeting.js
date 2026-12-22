@@ -177,6 +177,22 @@ export function roundScores(round, points) {
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'de'))
 }
 
+/** Rangliste nach Punkten im Monat oder insgesamt (`scope`). */
+export const sortBoard = (board, scope = 'month') =>
+  [...board].sort((a, b) => b[scope] - a[scope] || b.total - a.total || a.name.localeCompare(b.name, 'de'))
+
+/** Rangliste, wie sie vor dieser aufgeloesten Runde war; null, wenn die Runde nichts geaendert hat. */
+export function boardBefore(board, round, points, month) {
+  if (!round || round.trial) return null
+  const gained = new Map(roundScores(round, points).map((p) => [p.name, p.score]))
+  if (!board.some((p) => gained.get(p.name) > 0)) return null
+  const counts = round.date.startsWith(month)
+  return board.map((p) => {
+    const n = gained.get(p.name) ?? 0
+    return { ...p, total: p.total - n, month: p.month - (counts ? n : 0) }
+  })
+}
+
 /** Reihenfolge der Aufloesung: erst wer es nicht geschafft hat, zuletzt wer am wenigsten erkannt wurde. */
 export function revealOrder(entries) {
   const spotted = (e) => e.tips.filter((t) => t.correct).length
