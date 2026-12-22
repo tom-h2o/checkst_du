@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { playMove } from '../api/game.js'
 import { getStore } from '../api/_lib/store.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
-import { all, freshStore, openTestDb } from './db.js'
+import { DB_START_MS, all, freshStore, openTestDb } from './db.js'
 
 const reset = async () => {
   await globalThis.__checkstduDb.query('drop schema public cascade')
@@ -66,7 +66,7 @@ function fakeGoogle(sheet, status = 200) {
   return calls
 }
 
-beforeAll(async () => { globalThis.__checkstduDb ?? (await openTestDb()) })
+beforeAll(openTestDb, DB_START_MS)
 beforeEach(async () => {
   await reset()
   vi.spyOn(console, 'log').mockImplementation(() => {})

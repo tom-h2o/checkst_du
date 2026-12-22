@@ -5,14 +5,16 @@
 // Die Woche im Test (Europe/Berlin, UTC+1): Die Runde "2026-11-27" beginnt am
 // Freitag, 20.11., 16 Uhr; das Meeting ist am Freitag, 27.11., 9 Uhr; Schluss
 // ist spaetestens am 27.11. um 16 Uhr.
-import { describe, expect, it } from 'vitest'
-import { all, freshStore } from './db.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import { dayOf, roundAt, roundWindow, stamp } from '../api/_lib/rounds.js'
 import {
   POINTS, addTip, chooseWord, closeRound, restartRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
 } from '../api/_lib/game.js'
 import { DECKS } from '../src/lib/decks.js'
 import { cleanMeetingFilter, cleanMeetingTime, meetingPool } from '../src/lib/meeting.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const at = (iso) => new Date(iso)
 // Feste Zufallsfolge, damit die Ziehung in Tests gleich bleibt

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { all, freshStore } from './db.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import { addUser, cleanName, isOwnerCode, listUsers, newCode, readUsers, removeUser, resetCode, usersFromRows } from '../api/_lib/users.js'
 import { checkThrottle, noteFailure, resetThrottle } from '../api/_lib/http.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
@@ -7,6 +7,8 @@ import { dedupeProgress, isoDate, progressFromRow, slangFromRow } from '../api/_
 import { saveProgress } from '../api/progress.js'
 import { runReminder } from '../api/cron.js'
 import { localNow, workload, writeSettings } from '../api/_lib/push.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const owner = { name: 'Ich', owner: true }
 

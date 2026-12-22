@@ -4,6 +4,9 @@ import { PGlite } from '@electric-sql/pglite'
 import { getStore } from '../api/_lib/store.js'
 import { TABLES } from '../api/_lib/tables.js'
 
+/** Zeitgrenze fuers Starten in beforeAll: Auf GitHub dauert das mehrere Sekunden. */
+export const DB_START_MS = 60_000
+
 /** Startet die Datenbank und stellt sie der App bereit (api/_lib/db.js). */
 export async function openTestDb() {
   const lite = await PGlite.create()

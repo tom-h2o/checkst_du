@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
-import { all, freshStore } from './db.js'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import { feedbackAction } from '../api/feedback.js'
 import { notifyOwner } from '../api/_lib/feedback.js'
 import { feedbackNews } from '../src/lib/store.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const owner = { name: 'Tom', owner: true }
 const anna = { name: 'Anna', owner: false }

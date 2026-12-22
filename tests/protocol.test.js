@@ -1,7 +1,9 @@
 // Rundenprotokoll fuer den Besitzer: Zeitstrahl ohne Woerter.
-import { describe, expect, it } from 'vitest'
-import { freshStore } from './db.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DB_START_MS, freshStore } from './db.js'
 import { addTip, chooseWord, drawWords, evaluate, loadGame, redrawWords, resolveChallenge, restartRound, roundProtocol } from '../api/_lib/game.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const at = (iso) => new Date(iso)
 const rng = () => 0.42

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { all, freshStore } from './db.js'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import { proposalAction } from '../api/proposals.js'
 import { createProposal } from '../api/_lib/proposals.js'
 import { JUGENDWOERTER } from '../api/_lib/jugendwoerter.js'
@@ -8,6 +8,8 @@ import { topicsOf } from '../src/lib/filters.js'
 import { meetingPool, drawMeeting } from '../src/lib/meeting.js'
 import { deckOf } from '../src/lib/decks.js'
 import { searchWords } from '../src/lib/dictionary.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const owner = { name: 'Tom', owner: true }
 const anna = { name: 'Anna', owner: false }

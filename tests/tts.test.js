@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { all, freshStore } from './db.js'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import {
   DEFAULT_VOICE, MAX_CHARS, audioForWord, audioMap, audioPath, cleanText, ensureAudio, forgetListing, synthesize, syncAudio, wordTexts,
 } from '../api/_lib/tts.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 // Nachbau von Vercel Blob
 function fakeFiles() {

@@ -1,7 +1,7 @@
 // Push-Nachrichten: wer welche bekommt, Meldungen des Meeting-Spiels, und der
 // App-Start mit einer einzigen Abfrage.
-import { describe, expect, it, vi } from 'vitest'
-import { freshStore } from './db.js'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { DB_START_MS, freshStore } from './db.js'
 import { announceRounds } from '../api/_lib/announce.js'
 import { addTip, chooseWord, closeRound, drawWords, evaluate, gameView, loadGame, resolveChallenge, restartRound } from '../api/_lib/game.js'
 import { cleanSubscription, subscriptionKey, writeSettings } from '../api/_lib/push.js'
@@ -9,6 +9,8 @@ import { loadData } from '../api/data.js'
 import { saveProgress } from '../api/progress.js'
 import { pushAction } from '../api/push.js'
 import { revealOrder, roundScores } from '../src/lib/meeting.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const at = (iso) => new Date(iso)
 const MONDAY = at('2026-11-23T10:00:00+01:00')
