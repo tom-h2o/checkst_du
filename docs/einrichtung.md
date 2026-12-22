@@ -17,7 +17,7 @@ Einmalig, etwa 10 Minuten. Du brauchst ein Vercel-Konto und einen Anthropic-API-
 
 3. Deployen. Vercel veröffentlicht den Branch `main`.
 
-Claude läuft standardmäßig mit `claude-sonnet-5-5`; mit `ANTHROPIC_MODEL=claude-opus-5-5` wird es gründlicher, aber langsamer und teurer, mit `claude-haiku-5-5` noch schneller und günstiger. Ist `ANTHROPIC_MODEL` in Vercel gesetzt, gilt dieser Wert. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
+Claude läuft standardmäßig mit `claude-sonnet-5-6`; mit `ANTHROPIC_MODEL=claude-opus-5-6` wird es gründlicher, aber langsamer und teurer, mit `claude-haiku-5-5` noch schneller und günstiger. Ist `ANTHROPIC_MODEL` in Vercel gesetzt, gilt dieser Wert. Ohne `ANTHROPIC_API_KEY` funktioniert die App weiter, frei formulierte Erklärungen bewertest du dann selbst.
 
 ## 2. Datenbank verbinden
 

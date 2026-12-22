@@ -8,7 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { HttpError, body, endpoint, text } from './_lib/http.js'
 
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5'
+const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6'
 
 const SLANG_LEARNER = `The learner is a German-speaking adult who wants to understand how \
 teenagers in Germany talk today.`
@@ -189,11 +189,13 @@ async function ask(task, payload, language) {
 
   // fallbacks "default": Lehnt das Modell eine Anfrage ab, wiederholt die API
   // sie auf dem dafuer vorgesehenen Ausweichmodell (falls das Modell eines hat).
-  const response = await client.beta.messages.create({
-    ...params,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-  })
+  const send = () =>
+    client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
+
+  // Passt die Antwort nicht zum Schema, bricht die API sie ab. Ein zweiter
+  // Versuch klappt meist.
+  let response = await send()
+  if (response.stop_reason === 'schema_enforcement_failed') response = await send()
 
   if (response.stop_reason === 'refusal') {
     throw new HttpError(502, 'claude_refused', 'Claude hat die Anfrage abgelehnt.')
@@ -201,7 +203,10 @@ async function ask(task, payload, language) {
   if (response.stop_reason === 'max_tokens') {
     throw new HttpError(502, 'claude_truncated', 'Die Antwort von Claude wurde abgeschnitten.')
   }
-  const block = response.content.find((b) => b.type === 'text')
+  if (response.stop_reason === 'schema_enforcement_failed') {
+    throw new HttpError(502, 'claude_invalid', 'Claude hat keine auswertbare Antwort geliefert.')
+  }
+  const block = response.content.findLast((b) => b.type === 'text')
   try {
     return JSON.parse(block.text)
   } catch {
