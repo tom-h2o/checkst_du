@@ -3,7 +3,7 @@
 //         beim Besitzer werden vorher fehlende Dateien erzeugt (bis 25 s) -
 //         so entstehen sie auch ohne eingerichteten Cron von selbst.
 //   POST  { text } -> { url }                 Datei zu einem Text, bei Bedarf neu erzeugt
-// Ohne Blob-Speicher (oder im Test-Sheet) ist enabled false; die App liest
+// Ohne Blob-Speicher (oder mit der Test-Datenbank) ist enabled false; die App liest
 // dann mit der Stimme des Geraets vor.
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'

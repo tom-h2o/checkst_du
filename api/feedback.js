@@ -1,4 +1,4 @@
-// /api/feedback - Verbesserungsvorschlaege und Fehler melden (Blatt "Feedback").
+// /api/feedback - Verbesserungsvorschlaege und Fehler melden.
 //   GET   alle Meldungen (ohne geloeschte)
 //   POST  action "create" { kind: 'idea' | 'bug', text, device, version }
 //         action "vote"   { id }          "Ich auch" an/aus (nicht bei der eigenen)
@@ -8,7 +8,6 @@
 // Die Antwort ist immer die neue Liste.
 import { HttpError, body, endpoint } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { withSchema } from './_lib/schema.js'
 import {
   createFeedback, deleteFeedback, feedbackView, loadFeedback, setDone, setReply, toggleVote,
 } from './_lib/feedback.js'
@@ -37,13 +36,6 @@ export async function feedbackAction(store, me, b) {
 }
 
 export default endpoint({
-  async GET(req) {
-    const store = getStore()
-    return withSchema(store, async () => ({ items: feedbackView(await loadFeedback(store), req.user) }))
-  },
-
-  async POST(req) {
-    const store = getStore()
-    return withSchema(store, () => feedbackAction(store, req.user, body(req)))
-  },
+  GET: async (req) => ({ items: feedbackView(await loadFeedback(getStore()), req.user) }),
+  POST: (req) => feedbackAction(getStore(), req.user, body(req)),
 })

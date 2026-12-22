@@ -1,7 +1,8 @@
 // Gemeinsamer Rahmen fuer alle Endpunkte: Methode pruefen, App-Passwort
 // pruefen, Fehler einheitlich als JSON zurueckgeben.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { ConfigError, isMock } from './store.js'
+import pg from 'pg'
+import { ConfigError, isMock } from './db.js'
 import { publicUser, readUsers } from './users.js'
 
 export class HttpError extends Error {
@@ -56,13 +57,13 @@ const bearer = (req) => {
 
 /**
  * Prueft die Anmeldung und nennt den Nutzer. Das App-Passwort gehoert dem
- * Besitzer; daneben gilt jeder Zugangscode aus dem Blatt "Nutzer".
+ * Besitzer; daneben gilt jeder Zugangscode aus der Tabelle "users".
  * @returns {Promise<{ name: string, owner: boolean }>}
  */
 async function authenticate(req) {
   const expected = process.env.APP_PASSWORD
   const given = bearer(req)
-  // Ohne Passwort laeuft nur der lokale Testmodus - nie ein echtes Sheet.
+  // Ohne Passwort laeuft nur der lokale Testmodus - nie mit echten Daten.
   if (!expected && !isMock()) throw new HttpError(500, 'not_configured', 'APP_PASSWORD ist auf dem Server nicht gesetzt.')
 
   checkThrottle(req)
@@ -100,7 +101,10 @@ export function endpoint(methods, { auth = authenticate } = {}) {
         res.status(500).json({ error: 'not_configured', message: err.message })
       } else {
         console.error(err)
-        res.status(502).json({ error: 'upstream', message: err.message || 'Unbekannter Fehler' })
+        // Meldungen der Datenbank nennen Server und Tabellen - die gehoeren nur ins Protokoll.
+        const database = err instanceof pg.DatabaseError || Boolean(err.syscall) || /connection|timeout/i.test(err.message)
+        if (database) res.status(503).json({ error: 'database', message: 'Die Datenbank ist gerade nicht erreichbar. Versuch es gleich noch einmal.' })
+        else res.status(502).json({ error: 'upstream', message: err.message || 'Unbekannter Fehler' })
       }
     }
   }

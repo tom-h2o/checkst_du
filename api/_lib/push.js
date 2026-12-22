@@ -1,12 +1,9 @@
-// Erinnerungen per Web-Push. Abos und Einstellungen liegen im Blatt
-// "Einstellungen" (Schluessel/Wert), damit kein weiterer Speicher noetig ist.
+// Erinnerungen per Web-Push. Abos und Einstellungen liegen in der Tabelle
+// "settings" (Schluessel/Wert).
 import { createHash } from 'node:crypto'
 import { sendNotification } from 'web-push'
-import { TABS, USER_COLUMN, dataRange, ownsRow } from './schema.js'
-import { isoDate } from './rows.js'
-import { usersFromRows } from './users.js'
+import { ownerFirst } from './users.js'
 
-const TAB = TABS.einstellungen.title
 const SUB_PREFIX = 'push_abo_'
 
 export function vapid() {
@@ -14,33 +11,14 @@ export function vapid() {
   return publicKey && privateKey && subject ? { publicKey, privateKey, subject } : null
 }
 
-/** Zeilen des Blatts "Einstellungen" als Map: Schluessel -> { row, value }. */
-export function settingsFromRows(rows) {
-  const map = new Map()
-  rows.forEach((r, i) => {
-    const key = String(r[0] ?? '').trim()
-    if (key && !map.has(key)) map.set(key, { row: i + 2, value: String(r[1] ?? '') })
-  })
-  return map
-}
+/** Datensaetze der Tabelle "settings" als Map: Schluessel -> { value }. */
+export const settingsMap = (list) => new Map(list.map(({ key, value }) => [key, { value }]))
 
 /** Liest alle Einstellungen. */
-export async function readSettings(store) {
-  const [rows] = await store.read([{ tab: TAB, range: 'A2:B' }])
-  return settingsFromRows(rows)
-}
+export const readSettings = async (store) => settingsMap((await store.load('settings')).settings)
 
-export async function writeSettings(store, settings, values) {
-  const updates = []
-  const fresh = []
-  for (const [key, value] of Object.entries(values)) {
-    const existing = settings.get(key)
-    if (existing) updates.push({ tab: TAB, row: existing.row, values: [[key, String(value)]] })
-    else fresh.push([key, String(value)])
-  }
-  await store.write(updates)
-  await store.append(TAB, fresh)
-}
+export const writeSettings = (store, values) =>
+  store.save('settings', Object.entries(values).map(([key, value]) => ({ key, value: String(value) })))
 
 export const subscriptionKey = (endpoint) =>
   SUB_PREFIX + createHash('sha256').update(endpoint).digest('hex').slice(0, 12)
@@ -109,7 +87,7 @@ export function localNow(tz, now = new Date()) {
 /** Lern-Erinnerung, Feedback und Wortvorschlaege gehen nur an die Geraete des Besitzers. */
 export const sendToOwner = (store, settings, message) => sendPush(store, settings, message, (device) => device.owner)
 
-/** Sendet an die ausgewaehlten Geraete; abgelaufene Abos werden aus dem Sheet entfernt. */
+/** Sendet an die ausgewaehlten Geraete; abgelaufene Abos werden entfernt. */
 export async function sendPush(store, settings, message, wanted) {
   const keys = vapid()
   if (!keys) return { sent: 0, failed: 0, reason: 'vapid_missing' }
@@ -129,27 +107,15 @@ export async function sendPush(store, settings, message, wanted) {
       }
     }),
   )
-  if (Object.keys(expired).length) await writeSettings(store, settings, expired)
+  if (Object.keys(expired).length) await writeSettings(store, expired)
   return { sent, failed }
 }
 
 /** Zaehlt faellige Karten und noch nie abgefragte Vokabelkarten des Besitzers. */
 export async function workload(store, today) {
-  const [vokabeln, lernstand, nutzer] = await store.read([
-    { tab: TABS.woerter.title, range: 'A2:B' },
-    { tab: TABS.lernstand.title, range: dataRange(TABS.lernstand) },
-    { tab: TABS.nutzer.title, range: 'A2:B' },
-  ])
-  const words = vokabeln.filter((r) => r[0] !== '' && r[0] != null && r[1]).length
-  // Das Blatt teilen sich alle; die Erinnerung richtet sich nach den Zeilen des Besitzers.
-  const owner = usersFromRows(nutzer)[0]
-  let due = 0
-  let vocabCards = 0
-  for (const r of lernstand) {
-    if (!String(r[0] ?? '').trim() || !ownsRow(r, USER_COLUMN.lernstand, owner)) continue
-    vocabCards++
-    const date = isoDate(r[5])
-    if (date && date <= today) due++
-  }
-  return { due, fresh: Math.max(0, words * 2 - vocabCards) }
+  const { words, users, progress } = await store.load('words', 'users', 'progress')
+  const owner = ownerFirst(users)[0]
+  const cards = progress.filter((p) => p.user === owner.name)
+  const due = cards.filter((p) => p.due && p.due <= today).length
+  return { due, fresh: Math.max(0, words.length * 2 - cards.length) }
 }

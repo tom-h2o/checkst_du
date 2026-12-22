@@ -17,13 +17,16 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
     "@vercel/blob": "^3.0.0",
+    "@vercel/functions": "^4.0.7",
     "@vercel/schedules": "^0.1.0",
     "framer-motion": "^14.14.0",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",

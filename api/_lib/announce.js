@@ -2,7 +2,7 @@
 // tippen) und "Runde aufgeloest". Geprueft wird nach jedem Zug, bei jedem Abruf
 // des Spielstands und regelmaessig ueber api/tick.js - gemeldet wird trotzdem
 // nur einmal: Was raus ist, steht in den Einstellungen.
-import { sendPush, vapid, writeSettings } from './push.js'
+import { readSettings, sendPush, vapid, writeSettings } from './push.js'
 import { TZ } from './rounds.js'
 
 const KEY = 'spiel_gemeldet'
@@ -60,11 +60,19 @@ export async function announceRounds(store, ev, me = null, { send = sendPush, en
   if (!enabled) return { announced: 0 }
   let timer
   try {
-    const sent = readSent(ev.settings)
-    const fresh = roundEvents(ev).filter((e) => !sent.includes(e.id))
+    const newIn = (settings) => {
+      const sent = readSent(settings)
+      return { sent, fresh: roundEvents(ev).filter((e) => !sent.includes(e.id)) }
+    }
+    if (newIn(ev.settings).fresh.length === 0) return { announced: 0 }
+    // Erst vermerken, dann senden: lieber eine Nachricht zu wenig als zwei. Bemerken
+    // es mehrere zugleich, meldet nur, wer hier zuerst dran ist.
+    const fresh = await store.locked('announce', async (tx) => {
+      const { sent, fresh } = newIn(await readSettings(tx))
+      if (fresh.length > 0) await writeSettings(tx, { [KEY]: JSON.stringify([...sent, ...fresh.map((e) => e.id)].slice(-KEEP)) })
+      return fresh
+    })
     if (fresh.length === 0) return { announced: 0 }
-    // Erst vermerken, dann senden: lieber eine Nachricht zu wenig als zwei.
-    await writeSettings(store, ev.settings, { [KEY]: JSON.stringify([...sent, ...fresh.map((e) => e.id)].slice(-KEEP)) })
     const nameOf = (device) => (device.owner ? ev.players[0] : device.user) // der Besitzer steht immer zuerst
     const all = (async () => {
       for (const { message, except } of fresh) {

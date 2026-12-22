@@ -38,8 +38,8 @@ export function dayOf(value) {
 }
 
 /**
- * Zeitstempel fuers Sheet: Ortszeit mit Abstand zu UTC, z. B.
- * 2026-11-27T09:04:39+01:00 - im Sheet lesbar und trotzdem eindeutig.
+ * Zeitstempel: Ortszeit auf die Sekunde mit Abstand zu UTC, z. B.
+ * 2026-11-27T09:04:39+01:00 - gut lesbar und trotzdem eindeutig.
  */
 export function stamp(date) {
   const p = localParts(date)

@@ -21,7 +21,7 @@ const message = (err) => (err.code === 'offline' ? 'Dafür brauchst du eine Inte
 
 /**
  * Mitspieler verwalten - nur fuer den Besitzer: Person hinzufuegen, Einladung
- * teilen, neuen Code erzeugen, Person entfernen. Alles landet im Blatt "Nutzer".
+ * teilen, neuen Code erzeugen, Person entfernen. Nur fuer den Besitzer.
  */
 export default function Players() {
   const [users, setUsers] = useState(null)
@@ -108,7 +108,7 @@ export default function Players() {
                   <p className="text-sm text-ink-2">
                     {confirm.action === 'reset'
                       ? `Neuen Code für ${u.name} erzeugen? Der alte gilt sofort nicht mehr – ${u.name} braucht dann die neue Einladung.`
-                      : `${u.name} entfernen? ${u.name} kann sich dann nicht mehr anmelden. Lernstand und Punkte bleiben im Sheet.`}
+                      : `${u.name} entfernen? ${u.name} kann sich dann nicht mehr anmelden. Lernstand und Punkte bleiben gespeichert.`}
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <Button variant="outline" className="min-h-11 text-sm" disabled={busy} onClick={() => setConfirm(null)}>Abbrechen</Button>

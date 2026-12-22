@@ -41,7 +41,7 @@ const cacheApi = () => (typeof caches !== 'undefined' ? caches : null)
 export const audioSupported = () => typeof Audio !== 'undefined'
 
 // Die Liste aendert sich selten: hoechstens zweimal am Tag holen, dazu bei
-// neuen Woertern. Jeder Abruf kostet eine der knappen Anfragen ans Sheet.
+// neuen Woertern. Jeder Abruf kostet eine Abfrage beim Blob-Speicher.
 const RELOAD_MS = 12 * 3_600_000
 const LOADED_KEY = 'checkstdu.audioLoaded'
 function readLoaded() {

@@ -5,10 +5,8 @@
 // Die Woche im Test (Europe/Berlin, UTC+1): Die Runde "2026-11-27" beginnt am
 // Freitag, 20.11., 16 Uhr; das Meeting ist am Freitag, 27.11., 9 Uhr; Schluss
 // ist spaetestens am 27.11. um 16 Uhr.
-import { describe, expect, it } from 'vitest'
-import { createMockStore } from '../api/_lib/mock.js'
-import { OWNER_CODE, TABS, ensureSchema } from '../api/_lib/schema.js'
-import { slangFromRow } from '../api/_lib/rows.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { DB_START_MS, all, freshStore } from './db.js'
 import { dayOf, roundAt, roundWindow, stamp } from '../api/_lib/rounds.js'
 import {
   POINTS, addTip, chooseWord, closeRound, restartRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
@@ -16,7 +14,8 @@ import {
 import { DECKS } from '../src/lib/decks.js'
 import { cleanMeetingFilter, cleanMeetingTime, meetingPool } from '../src/lib/meeting.js'
 
-const rows = (store, title) => store.state.tabs.find((t) => t.title === title).rows
+beforeAll(() => freshStore(), DB_START_MS)
+
 const at = (iso) => new Date(iso)
 // Feste Zufallsfolge, damit die Ziehung in Tests gleich bleibt
 const rng = () => 0.42
@@ -26,11 +25,9 @@ const BEFORE_MEETING = '2026-11-27T08:30:00+01:00'
 const MEETING = '2026-11-27T09:00:00+01:00'
 
 async function setup() {
-  const store = createMockStore({ tabs: [] })
-  await ensureSchema(store)
-  await store.write([{ tab: 'Nutzer', row: 2, values: [['Tom', OWNER_CODE], ['Anna', 'anna-code-1'], ['Ben', 'ben-code-22'], ['Cem', 'cem-code-33']] }])
-  const words = rows(store, 'Jugendwoerter').slice(1)
-  const idOf = (term) => String(words.find((w) => w[1] === term)[0])
+  const store = await freshStore(['Tom', 'Anna', 'Ben', 'Cem'])
+  const words = await all(store, 'words')
+  const idOf = (term) => words.find((w) => w.term === term).id
   /** Stand aus Sicht eines Spielers zu einem Zeitpunkt. */
   const view = async (me, time) => gameView(evaluate(await loadGame(store), at(time)), me)
   /** Ziehen und das erste gezogene Wort festlegen; gibt dessen ID zurueck. */
@@ -166,7 +163,7 @@ describe('Meeting-Spiel: Ziehen und Festlegen', () => {
 
   it('zieht nur aus dem gemeinsamen Wortpool, nie derbe Woerter', async () => {
     const { store, view } = await setup()
-    const vocab = rows(store, 'Jugendwoerter').slice(1).map(slangFromRow)
+    const vocab = await all(store, 'words')
     await configureGame(store, { filter: { selection: 'winner', topics: ['gibt es nicht'] } })
     const filter = (await view('Tom', MONDAY)).filter
     expect(filter).toEqual({ selection: 'winner', topics: ['gibt es nicht'] })
@@ -261,11 +258,8 @@ describe('Meeting-Spiel: Abhaken und Countdown', () => {
 
     const ev = evaluate(await loadGame(store), at('2026-11-27T10:31:00+01:00'))
     await housekeeping(store, ev)
-    const anna = rows(store, 'Challenges').find((r) => r[2] === 'Anna')
-    expect(anna.slice(3, 8)).toEqual([annas, expect.any(String), 'nicht geschafft', MONDAY, '2026-11-27T10:30:00+01:00'])
-    expect(rows(store, 'Runden').slice(1)).toEqual([
-      ['2026-11-27', '2026-11-20T16:00:00+01:00', MEETING, '2026-11-27T16:00:00+01:00', 'geschlossen', MEETING, '2026-11-27T10:30:00+01:00', 'Tom, Anna'],
-    ])
+    const anna = (await all(store, 'challenges')).find((c) => c.player === 'Anna')
+    expect(anna).toMatchObject({ wordId: annas, status: 'nicht geschafft', started: MONDAY, done: '2026-11-27T10:30:00+01:00' })
     expect((await view('Anna', '2026-11-27T10:31:00+01:00')).history).toEqual([expect.objectContaining({ id: annas, done: false })])
   })
 
@@ -289,7 +283,7 @@ describe('Meeting-Spiel: Tipps und Punkte', () => {
     expect((await view('Anna', MONDAY)).targets[0].myTip.wordId).toBe(wrong)
     await tip('Anna', 'Tom', toms, MEETING)
     expect((await view('Anna', MEETING)).targets[0].myTip.wordId).toBe(toms)
-    expect(rows(store, 'Tipps')).toHaveLength(2)
+    expect(await all(store, 'tips')).toHaveLength(1)
     const tom = (await view('Tom', MEETING))
     await expect(addTip(store, 'Tom', tom.mine.id, toms, at(MEETING))).rejects.toMatchObject({ code: 'bad_request' })
     await expect(addTip(store, 'Anna', tom.mine.id, 'gibt-es-nicht', at(MEETING))).rejects.toMatchObject({ code: 'bad_request' })
@@ -429,9 +423,6 @@ describe('Meeting-Spiel: Besitzer', () => {
     expect(after.round).toMatchObject({ id: '2026-11-27', trial: false, phase: 'pick' })
     expect(after.mine).toMatchObject({ wordId: real, status: 'open' })
     expect(annas).toBeTruthy()
-
-    await housekeeping(store, evaluate(await loadGame(store), at('2026-11-24T15:51:00+01:00')))
-    expect(rows(store, 'Runden').slice(1).map((r) => r[4]).sort()).toEqual(['Auswahl', 'Proberunde: geschlossen'])
   })
 
   it('beendet eine vergessene Proberunde nach zwei Stunden von selbst', async () => {
@@ -466,14 +457,10 @@ describe('Meeting-Spiel: Besitzer', () => {
     // Nach dem Neustart beginnt auch die Auswahl von vorn.
     expect(tom).toMatchObject({ canDraw: true, mine: null, feed: [], targets: [] })
     expect((await view('Anna', later)).mine).toBeNull()
-    // Die Zeilen bleiben im Sheet stehen, aber markiert.
-    expect(rows(store, 'Challenges').slice(1).map((r) => r[1])).toEqual(['2026-11-27 neu gestartet', '2026-11-27 neu gestartet'])
-    expect(rows(store, 'Tipps').slice(1).map((r) => r[1])).toEqual(['2026-11-27 neu gestartet'])
-    expect(JSON.parse(rows(store, 'Einstellungen').find((r) => r[0] === 'runden_geschlossen')[1])).toEqual({})
-    await housekeeping(store, evaluate(await loadGame(store), at(later)))
-    expect(rows(store, 'Runden').slice(1)).toEqual([
-      ['2026-11-27', '2026-11-20T16:00:00+01:00', MEETING, '2026-11-27T16:00:00+01:00', 'Auswahl', '', '', ''],
-    ])
+    // Die Zuege bleiben gespeichert, aber als verworfen markiert.
+    expect((await all(store, 'challenges')).map((c) => [c.round, c.voided])).toEqual([['2026-11-27', true], ['2026-11-27', true]])
+    expect((await all(store, 'tips')).map((t) => t.voided)).toEqual([true])
+    expect(JSON.parse((await all(store, 'settings')).find((r) => r.key === 'runden_geschlossen').value)).toEqual({})
 
     // Die neue Runde laeuft ganz normal.
     const toms = await play('Tom', later)

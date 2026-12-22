@@ -294,7 +294,7 @@ export default function Meeting({ onClose, initialView }) {
           </motion.ul>
         </AnimatePresence>
         {options.length < draw.options.length && (
-          <p className="mt-3 text-sm text-ink-3">Ein gezogenes Wort fehlt auf diesem Gerät – gleiche in den Einstellungen mit dem Sheet ab.</p>
+          <p className="mt-3 text-sm text-ink-3">Ein gezogenes Wort fehlt auf diesem Gerät – gleiche in den Einstellungen ab.</p>
         )}
       </div>
     )

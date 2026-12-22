@@ -1,5 +1,5 @@
 // Erzeugt die Bilder fuer die README (docs/bilder) aus der laufenden App.
-// Benutzt das Test-Sheet im Speicher und erfundene Mitspieler.
+// Benutzt die Test-Datenbank im Speicher und erfundene Mitspieler.
 import { chromium, devices } from '@playwright/test'
 import { createServer } from 'vite'
 
@@ -7,9 +7,9 @@ const PORT = 5197
 const URL = `http://localhost:${PORT}`
 const [TOM, ANNA, BEN] = ['geheim', 'anna-code-1', 'ben-code-1']
 
-// Leere Werte uebersteuern .env.local: nie das echte Sheet benutzen.
+// Leere Werte uebersteuern .env.local: nie die echte Datenbank benutzen.
 Object.assign(process.env, {
-  MOCK_SHEET: '1',
+  DATABASE_URL: '',
   MOCK_USERS: 'Tom:APP-PASSWORT,Anna:anna-code-1,Ben:ben-code-1',
   APP_PASSWORD: TOM,
   GOOGLE_SERVICE_ACCOUNT_JSON: '',

@@ -136,7 +136,7 @@ export default function Stats({ onStart }) {
           <Figure label="Abfragen" value={s.reviewsTotal.toLocaleString('de-DE')} />
         </div>
         <p className="mt-4 text-sm text-ink-3">
-          „Gelernt“ zählt Wörter, die du mindestens einmal gewusst hast – von {s.words} im Sheet.
+          „Gelernt“ zählt Wörter, die du mindestens einmal gewusst hast – von {s.words}.
         </p>
       </Section>
 

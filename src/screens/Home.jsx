@@ -22,7 +22,7 @@ function SyncStatus() {
     <button
       type="button"
       onClick={() => refresh()}
-      title={sync.message || 'Jetzt mit dem Sheet abgleichen'}
+      title={sync.message || 'Jetzt abgleichen'}
       className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${sync.status === 'error' ? 'bg-bad-soft text-bad' : 'bg-raised text-ink-2'}`}
     >
       {sync.status === 'syncing' ? <Spinner size={12} /> : <Icon name="sync" size={14} />}

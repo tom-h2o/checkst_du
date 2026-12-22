@@ -1,14 +1,16 @@
 // Push-Nachrichten: wer welche bekommt, Meldungen des Meeting-Spiels, und der
-// App-Start mit einer einzigen Leseanfrage.
-import { describe, expect, it, vi } from 'vitest'
-import { createMockStore } from '../api/_lib/mock.js'
-import { OWNER_CODE, TABS, ensureSchema, withSchema } from '../api/_lib/schema.js'
+// App-Start mit einer einzigen Abfrage.
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { DB_START_MS, freshStore } from './db.js'
 import { announceRounds } from '../api/_lib/announce.js'
 import { addTip, chooseWord, closeRound, drawWords, evaluate, gameView, loadGame, resolveChallenge, restartRound } from '../api/_lib/game.js'
-import { cleanSubscription, readSettings, subscriptionKey, writeSettings } from '../api/_lib/push.js'
+import { cleanSubscription, subscriptionKey, writeSettings } from '../api/_lib/push.js'
 import { loadData } from '../api/data.js'
+import { saveProgress } from '../api/progress.js'
 import { pushAction } from '../api/push.js'
 import { revealOrder, roundScores } from '../src/lib/meeting.js'
+
+beforeAll(() => freshStore(), DB_START_MS)
 
 const at = (iso) => new Date(iso)
 const MONDAY = at('2026-11-23T10:00:00+01:00')
@@ -19,9 +21,7 @@ const ben = { name: 'Ben', owner: false }
 const sub = (id) => ({ endpoint: `https://web.push.apple.com/${id}`, keys: { p256dh: 'p', auth: 'a' } })
 
 async function setup() {
-  const store = createMockStore({ tabs: [] })
-  await ensureSchema(store)
-  await store.write([{ tab: 'Nutzer', row: 2, values: [['Tom', OWNER_CODE], ['Anna', 'anna-code-1'], ['Ben', 'ben-code-22']] }])
+  const store = await freshStore(['Tom', 'Anna', 'Ben'])
   /** Fake-Versand: merkt sich je Nachricht die Empfaenger. */
   const sent = []
   const send = vi.fn(async (_, settings, message, wanted) => {
@@ -101,7 +101,7 @@ describe('Nachrichten zum Meeting-Spiel', () => {
 
   it('kennt alte Abos ohne Namen (Besitzer) und laesst Entfernte und Abgeschaltete aus', async () => {
     const { store, sent, announce, play } = await setup()
-    await writeSettings(store, await readSettings(store), { [subscriptionKey('alt')]: JSON.stringify(sub('alt')) })
+    await writeSettings(store, { [subscriptionKey('alt')]: JSON.stringify(sub('alt')) })
     await pushAction(store, anna, { subscription: sub('anna'), game: false })
     await pushAction(store, { name: 'Weg', owner: false }, { subscription: sub('weg'), game: true })
     await play('Ben')
@@ -136,37 +136,21 @@ describe('Nachrichten zum Meeting-Spiel', () => {
 })
 
 describe('App-Start', () => {
-  const counted = (store) => {
-    const calls = { read: 0, tabs: 0 }
-    const wrap = (key) => (...args) => (calls[key]++, store[key](...args))
-    return { calls, store: { ...store, read: wrap('read'), tabs: wrap('tabs') } }
-  }
-
-  it('braucht bei aktuellem Sheet eine einzige Leseanfrage', async () => {
+  it('braucht eine einzige Abfrage und liefert nur den eigenen Lernstand', async () => {
     const { store } = await setup()
-    const c = counted(store)
-    const data = await loadData(c.store, anna)
-    expect(c.calls).toEqual({ read: 1, tabs: 0 })
+    const card = (reps) => ({ id: '1', dir: 'W-B', reps, due: '2026-11-24', ts: '2026-11-23T09:00:00.123Z' })
+    await saveProgress(store, { cards: [card(1)] }, tom)
+    await saveProgress(store, { cards: [card(2)], days: [{ date: '2026-11-23', reviews: 3 }] }, anna)
+    const query = vi.spyOn(globalThis.__checkstduDb, 'query')
+    const data = await loadData(store, anna)
+    expect(query).toHaveBeenCalledTimes(1)
+    query.mockRestore()
     expect(data.vocab.length).toBeGreaterThan(100)
-    expect(data.vocab[0].term).not.toBe('Wort')
     expect(data).toMatchObject({ me: anna, players: ['Tom', 'Anna', 'Ben'], feedback: [], proposals: [], game: { me: 'Anna' } })
-  })
-
-  it('legt ein leeres Sheet an und bringt ein altes auf den Stand', async () => {
-    const empty = createMockStore({ tabs: [{ id: 0, title: 'Tabelle1', rows: [] }] })
-    expect((await loadData(empty, tom)).vocab.length).toBeGreaterThan(100)
-
-    const { store } = await setup()
-    const words = store.state.tabs.find((t) => t.title === 'Jugendwoerter')
-    words.rows[0] = words.rows[0].slice(0, 9)
-    await loadData(store, tom)
-    expect(words.rows[0]).toEqual(TABS.woerter.header)
-  })
-
-  it('prueft den Aufbau nicht auch noch, wenn Google wegen des Limits ablehnt', async () => {
-    const c = counted((await setup()).store)
-    await expect(withSchema(c.store, async () => { throw Object.assign(new Error('voll'), { status: 429 }) })).rejects.toThrow('voll')
-    expect(c.calls).toEqual({ read: 0, tabs: 0 })
+    expect(data.progress).toEqual([expect.objectContaining({ ...card(2), ef: 2.5, last: '' })])
+    expect(data.days).toEqual([{ date: '2026-11-23', reviews: 3, correct: 0, newCards: 0 }])
+    // Zugangscodes verlassen den Server nie.
+    expect(JSON.stringify(data)).not.toContain('-code-1')
   })
 })
 
