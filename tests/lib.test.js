@@ -8,6 +8,7 @@ import {
 import { streak, summarize } from '../src/lib/stats.js'
 import { mergeRemote, migrateData } from '../src/lib/store.js'
 import { rankVoices, speechText } from '../src/lib/speech.js'
+import { boardBefore, sortBoard } from '../src/lib/meeting.js'
 
 const TODAY = '2026-11-15'
 const DIRS = ['ES-EN', 'EN-ES']
@@ -529,5 +530,42 @@ describe('Meeting-Challenge: Startseite', async () => {
     const texts = roundBadges(game({ targets: [target('a', true, {}), target('b', false, {})] })).map((b) => b.text)
     expect(texts).toEqual(['Pa hat abgehakt', 'Pb hat ein Wort'])
     expect(roundBadges(game({}, { phase: 'closed' }), 0, { compact: true })).toEqual([])
+  })
+})
+
+describe('Rangliste vor und nach einer Runde', () => {
+  const points = { placed: 3, spotted: 1 }
+  const board = [
+    { name: 'Anna', month: 4, total: 9, placed: 2, spotted: 1 },
+    { name: 'Ben', month: 3, total: 10, placed: 3, spotted: 1 },
+    { name: 'Tom', month: 0, total: 0, placed: 0, spotted: 0 },
+  ]
+  const round = {
+    date: '2026-12-18',
+    trial: false,
+    entries: [
+      { player: 'Anna', said: true, tips: [{ player: 'Tom', correct: false }] },
+      { player: 'Tom', said: false, tips: [{ player: 'Anna', correct: true }] },
+    ],
+  }
+  const names = (list, scope) => sortBoard(list, scope).map((p) => p.name)
+
+  it('zieht die Punkte der Runde ab', () => {
+    const before = boardBefore(board, round, points, '2026-12')
+    expect(before[0]).toMatchObject({ month: 1, total: 6 })
+    expect(before[1]).toEqual(board[1])
+    expect(names(before)).toEqual(['Ben', 'Anna', 'Tom'])
+    expect(names(board)).toEqual(['Anna', 'Ben', 'Tom'])
+    expect(names(board, 'total')).toEqual(['Ben', 'Anna', 'Tom'])
+  })
+
+  it('laesst den Monat stehen, wenn die Runde zum Vormonat gehoert', () => {
+    expect(boardBefore(board, { ...round, date: '2026-11-27' }, points, '2026-12')[0]).toMatchObject({ month: 4, total: 6 })
+  })
+
+  it('hat ohne Punkte nichts zu zeigen', () => {
+    expect(boardBefore(board, { ...round, trial: true }, points, '2026-12')).toBe(null)
+    expect(boardBefore(board, { ...round, entries: [round.entries[1]] }, points, '2026-12')).toBe(null)
+    expect(boardBefore(board, undefined, points, '2026-12')).toBe(null)
   })
 })

@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { revealOrder, roundScores } from '../lib/meeting.js'
 import { formatDay } from '../lib/dates.js'
 import { Icon } from './ui.jsx'
+import CountUp from './CountUp.jsx'
 
 const pop = (delay = 0) => ({
   initial: { opacity: 0, y: 12 },
@@ -14,19 +15,32 @@ const pop = (delay = 0) => ({
 })
 const plus = (n) => `+${n} ${n === 1 ? 'Punkt' : 'Punkte'}`
 
+const TURN = 0.7 // so lange dreht sich die Karte
+const RISE = 0.45 // Abstand zwischen den Stufen des Podests
+
+/** Tipps einer nach dem anderen; `list` sind fertige Texte, getrennt durch Kommas. */
+function InTurn({ list, delay, still }) {
+  const gap = Math.min(0.25, 1 / list.length)
+  return list.map((text, i) => (
+    <motion.span key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: still ? 0 : delay + i * gap, duration: 0.25 }}>
+      {i > 0 && ', '}{text}
+    </motion.span>
+  ))
+}
+
 /** Konfetti in den Farben der App; faellt einmal und ist dann weg. */
-function Confetti() {
+function Confetti({ after }) {
   const pieces = useMemo(
     () => Array.from({ length: 60 }, (_, i) => ({
       left: Math.random() * 100,
       drift: (Math.random() - 0.5) * 160,
       spin: (Math.random() - 0.5) * 900,
-      delay: Math.random() * 0.6,
+      delay: after + Math.random() * 0.6,
       duration: 2 + Math.random() * 1.6,
       color: ['var(--accent)', 'var(--seq-2)', 'var(--good)', 'var(--warn)'][i % 4],
       size: 6 + Math.random() * 6,
     })),
-    [],
+    [after],
   )
   return (
     <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden" aria-hidden="true">
@@ -49,6 +63,7 @@ function PlayerCard({ entry, open, trial, points, me, still }) {
   const right = entry.tips.filter((t) => t.correct)
   const wrong = entry.tips.filter((t) => !t.correct)
   const mine = entry.player === me
+  const wrongAt = TURN + 0.3 + Math.min(1, right.length * 0.25)
   return (
     <div className="w-full">
       <div style={{ perspective: 1200 }}>
@@ -83,14 +98,14 @@ function PlayerCard({ entry, open, trial, points, me, still }) {
       <div className="mt-5 min-h-28 space-y-2 text-center" aria-live="polite">
         {open && (
           <>
-            <motion.p {...pop(still ? 0 : 0.7)} className="text-lg font-medium">
+            <motion.p {...pop(still ? 0 : TURN)} className="text-lg font-medium">
               {entry.tips.length === 0 ? 'Niemand hat getippt.'
                 : right.length === 0 ? (entry.said ? 'Niemand hat es gemerkt!' : 'Niemand lag richtig.')
-                : `${entry.said ? 'Erkannt' : 'Richtig getippt'} von ${right.map((t) => t.player).join(', ')}`}
+                : <>{entry.said ? 'Erkannt' : 'Richtig getippt'} von <InTurn list={right.map((t) => t.player)} delay={TURN + 0.25} still={still} /></>}
             </motion.p>
             {wrong.length > 0 && (
-              <motion.p {...pop(still ? 0 : 1)} className="text-sm text-ink-3">
-                Daneben: {wrong.map((t) => `${t.player} („${t.word}“)`).join(', ')}
+              <motion.p {...pop(still ? 0 : wrongAt)} className="text-sm text-ink-3">
+                Daneben: <InTurn list={wrong.map((t) => `${t.player} („${t.word}“)`)} delay={wrongAt + 0.2} still={still} />
               </motion.p>
             )}
           </>
@@ -102,9 +117,13 @@ function PlayerCard({ entry, open, trial, points, me, still }) {
 
 const HEIGHT = { 1: 'h-32', 2: 'h-22', 3: 'h-16' }
 
+const onStage = (scores) => scores.slice(0, 3).filter((p) => p.score > 0)
+/** Wann eine Stufe hochfaehrt: der letzte Platz zuerst, der Sieg zuletzt. */
+const riseAt = (top, rank) => (Math.max(...top.map((p) => p.rank)) - rank) * RISE
+
 /** Podest fuer die ersten drei; bei Gleichstand stehen sie gleich hoch. */
-function Podium({ scores, me }) {
-  const top = scores.slice(0, 3).filter((p) => p.score > 0)
+function Podium({ scores, me, still }) {
+  const top = onStage(scores)
   const rest = scores.slice(top.length)
   const stage = top.length === 3 ? [top[1], top[0], top[2]] : top
   return (
@@ -113,15 +132,28 @@ function Podium({ scores, me }) {
         <p className="text-center text-lg text-ink-2">Diesmal gab es keine Punkte. Nächste Woche wird es besser.</p>
       ) : (
         <ol className="flex items-end justify-center gap-2">
-          {stage.map((p) => (
-            <motion.li key={p.name} {...pop(0.15 * p.rank)} className="flex w-1/3 max-w-36 min-w-0 flex-col items-center">
-              <p className={`w-full truncate text-center ${p.name === me ? 'font-semibold text-accent' : 'font-medium'}`}>{p.name}</p>
-              <p className="mb-2 text-sm text-ink-3">{plus(p.score)}</p>
-              <div className={`flex w-full items-start justify-center rounded-t-2xl pt-3 font-serif text-3xl font-semibold ${HEIGHT[p.rank]} ${p.rank === 1 ? 'bg-accent text-accent-ink' : 'bg-accent-soft text-ink'}`}>
-                <span className="sr-only">Platz </span>{p.rank}
+          {stage.map((p) => {
+            const at = still ? 0 : riseAt(top, p.rank)
+            return (
+            <li key={p.name} className="flex w-1/3 max-w-36 min-w-0 flex-col items-center">
+              <motion.div {...pop(at + (still ? 0 : 0.2))} className="w-full text-center">
+                <p className={`truncate ${p.name === me ? 'font-semibold text-accent' : 'font-medium'}`}>{p.name}</p>
+                <p className="mb-2 text-sm text-ink-3 tabular-nums">+<CountUp value={p.score} from={0} delay={at + 0.2} /> {p.score === 1 ? 'Punkt' : 'Punkte'}</p>
+              </motion.div>
+              {/* Die Stufe faehrt aus dem Boden; der Rahmen schneidet ab, was noch darunter ist. */}
+              <div className={`w-full overflow-hidden ${HEIGHT[p.rank]}`}>
+                <motion.div
+                  initial={still ? { opacity: 0 } : { y: '100%' }}
+                  animate={still ? { opacity: 1 } : { y: 0 }}
+                  transition={{ delay: at, duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  className={`flex h-full items-start justify-center rounded-t-2xl pt-3 font-serif text-3xl font-semibold ${p.rank === 1 ? 'bg-accent text-accent-ink' : 'bg-accent-soft text-ink'}`}
+                >
+                  <span className="sr-only">Platz </span>{p.rank}
+                </motion.div>
               </div>
-            </motion.li>
-          ))}
+            </li>
+            )
+          })}
         </ol>
       )}
       {rest.length > 0 && (
@@ -161,7 +193,7 @@ export default function Reveal({ round, points, me, onClose }) {
 
   return (
     <div className="fixed inset-0 z-20 bg-bg" role="dialog" aria-modal="true" aria-label="Auflösung der Runde">
-      {finale && !still && scores[0]?.score > 0 && !round.trial && <Confetti />}
+      {finale && !still && scores[0]?.score > 0 && !round.trial && <Confetti after={riseAt(onStage(scores), 1) + 0.3} />}
       <div className="mx-auto flex h-full max-w-xl flex-col">
         <header className="pt-safe flex items-center justify-between px-5 pb-2 text-sm font-medium text-ink-3">
           <span>{step > 0 && !finale ? `${index + 1} / ${entries.length}` : ''}</span>
@@ -184,7 +216,7 @@ export default function Reveal({ round, points, me, onClose }) {
                 </h1>
                 {round.trial
                   ? <p className="text-center text-lg text-ink-2">In einer echten Runde gäbe es jetzt Punkte.</p>
-                  : <Podium scores={scores} me={me} />}
+                  : <Podium scores={scores} me={me} still={still} />}
               </>
             ) : (
               <PlayerCard entry={entries[index]} open={open} trial={round.trial} points={points} me={me} still={still} />

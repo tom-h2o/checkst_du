@@ -96,3 +96,26 @@ test('Meeting-Spiel: Wort verdeckt, Runde spielen, Auflösung erscheint genau ei
   await expect(page.getByRole('button', { name: /So geht’s/ })).toBeVisible()
   await expect(show).toBeHidden()
 })
+
+test('Meeting-Spiel: gezogene Karten drehen sich um und lassen sich festlegen', async ({ page, request }) => {
+  const owner = { headers: { authorization: `Bearer ${TOM}` } }
+  expect((await request.post('/api/game', { ...owner, data: { action: 'trial_start' } })).ok()).toBe(true)
+
+  // Die Auflösung einer früheren Runde soll hier nicht dazwischenkommen.
+  const [last] = (await (await request.get('/api/game', owner)).json()).feed
+  if (last) await page.addInitScript((key) => localStorage.setItem('checkstdu.revealSeen', key), `${last.id}|${last.closedAt}`)
+  await page.goto(`/?code=${BEN}`)
+  await page.getByRole('button', { name: 'Zum Spiel' }).click()
+  await page.getByRole('button', { name: 'Überspringen' }).click()
+  await page.getByRole('button', { name: /Drei Wörter ziehen/ }).click()
+  const cards = page.getByRole('button', { name: /Nehmen/ })
+  await expect(cards).toHaveCount(3)
+  await page.getByRole('button', { name: /Neu ziehen/ }).click()
+  await expect(page.getByRole('button', { name: 'Neu ziehen schon genutzt' })).toBeVisible()
+  await expect(cards).toHaveCount(3)
+  await cards.last().click()
+  await page.getByRole('button', { name: 'Festlegen', exact: true }).click()
+  await expect(page.getByText('Deine Challenge')).toBeVisible()
+
+  expect((await request.post('/api/game', { ...owner, data: { action: 'trial_end' } })).ok()).toBe(true)
+})

@@ -4,11 +4,13 @@ import { claude } from '../lib/api.js'
 import { formatDay } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
 import { normalize } from '../lib/grade.js'
-import { markRevealSeen, meetingPool, meetingStats, minutesLeft, monthName, rankOf, revealKey, roundBadges, unseenReveal } from '../lib/meeting.js'
+import { boardBefore, markRevealSeen, meetingPool, meetingStats, minutesLeft, monthName, revealKey, roundBadges, unseenReveal } from '../lib/meeting.js'
 import { gameAction, getState, loadGame, useStore } from '../lib/store.js'
 import { Button, Icon, Spinner } from '../components/ui.jsx'
 import SpeakButton from '../components/SpeakButton.jsx'
 import WordTags from '../components/WordTags.jsx'
+import Board from '../components/Board.jsx'
+import DealtCard from '../components/DealtCard.jsx'
 import RoundLog from '../components/RoundLog.jsx'
 import SecretWord from '../components/SecretWord.jsx'
 import Reveal from '../components/Reveal.jsx'
@@ -65,6 +67,8 @@ export default function Meeting({ onClose, initialView }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reveal, setReveal] = useState(null) // aufgeloeste Runde, die gerade inszeniert wird
+  const [deal, setDeal] = useState(false) // frisch gezogen: Karten erst verdeckt hinlegen
+  const [before, setBefore] = useState(null) // Rangliste vor der gerade gezeigten Aufloesung
   const [notice, setNotice] = useState('') // Rueckmeldung nach einem Zug des Besitzers
   const [now, setNow] = useState(() => Date.now())
 
@@ -133,6 +137,7 @@ export default function Meeting({ onClose, initialView }) {
     setNotice('')
     setPicked(null)
     setConfirmResolve(null)
+    setBefore(null)
     setView('hub')
   }
 
@@ -147,6 +152,7 @@ export default function Meeting({ onClose, initialView }) {
     setError('')
     setPicked(null)
     const current = getState().game
+    setDeal(!current?.draw)
     if (current?.draw) setView('draw')
     else if (current?.canDraw) act({ action: 'draw' }, () => setView('draw'))
     else setView('hub')
@@ -154,6 +160,7 @@ export default function Meeting({ onClose, initialView }) {
 
   const redraw = () => {
     setPicked(null)
+    setDeal(true)
     act({ action: 'redraw' })
   }
 
@@ -263,17 +270,15 @@ export default function Meeting({ onClose, initialView }) {
             Kein Grund zur Eile: Die drei Wörter bleiben für dich reserviert – auch wenn du jetzt zurückgehst oder die App schließt. Festlegen kannst du, bis die Runde aufgelöst wird; neu ziehen nur bis zum ersten „Untergebracht“.
           </p>
         )}
-        <AnimatePresence mode="popLayout" initial={false}>
+        <AnimatePresence mode="popLayout">
           <motion.ul
             key={draw.options.join(',')}
             className="mt-5 space-y-3"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
           >
-            {options.map((word) => (
+            {options.map((word, i) => (
               <li key={word.id}>
+                <DealtCard index={i} deal={deal}>
                 <button
                   type="button"
                   disabled={busy}
@@ -289,6 +294,7 @@ export default function Meeting({ onClose, initialView }) {
                   <WordTags word={word} deck={deck} />
                   {word.ex && <span className="mt-2 block text-sm text-ink-3">„{word.ex.replace(/^„|“$/g, '')}“</span>}
                 </button>
+                </DealtCard>
               </li>
             ))}
           </motion.ul>
@@ -342,6 +348,7 @@ export default function Meeting({ onClose, initialView }) {
     body = (
       <Hub
         game={game}
+        before={before}
         deck={deck}
         chosen={chosen}
         history={history}
@@ -378,6 +385,9 @@ export default function Meeting({ onClose, initialView }) {
         points={game.points}
         me={game.me}
         onClose={() => {
+          // Nur beim ersten Mal rutscht die Rangliste danach vom alten auf den neuen Stand.
+          const first = revealKey(unseenReveal(game)) === revealKey(showing)
+          setBefore(first ? boardBefore(game.board, showing, game.points, game.month) : null)
           markRevealSeen(showing)
           setReveal(null)
         }}
@@ -656,13 +666,12 @@ function FeedRound({ round: r, highlight = false, onReveal }) {
  * Uebersicht: Stand der Runde, eigenes Wort, Tipps fuer die Kollegen, die
  * juengste Aufloesung, Rangliste, fruehere Runden (eingeklappt), Regeln.
  */
-function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onAdmin, onReveal }) {
+function Hub({ game, before, deck, chosen, history, busy, now, resolveBar, owner, onDraw, onOpen, onTip, onRules, onGuide, onAdmin, onReveal }) {
   const [scope, setScope] = useState('month') // month | total
   const [showFeed, setShowFeed] = useState(false)
   const [latest, ...earlier] = game.feed
   const others = game.players.length > 1
   const stats = meetingStats(history)
-  const board = [...game.board].sort((a, b) => b[scope] - a[scope] || b.total - a.total || a.name.localeCompare(b.name, 'de'))
   const { round } = game
   const badges = roundBadges(game, now)
 
@@ -809,20 +818,7 @@ function Hub({ game, deck, chosen, history, busy, now, resolveBar, owner, onDraw
               ))}
             </div>
           </div>
-          <ol className="mt-3 divide-y divide-line">
-            {board.map((p) => (
-              <li key={p.name} className="flex items-center gap-3 py-2.5">
-                <span className="w-5 text-center text-sm font-semibold text-ink-3 tabular-nums">{rankOf(board, p, scope)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${p.name === game.me ? 'font-semibold' : 'font-medium'}`}>
-                    {p.name}{p.name === game.me && <span className="font-normal text-ink-3"> · du</span>}
-                  </span>
-                  <span className="block text-xs text-ink-3">{p.placed}× untergebracht · {p.spotted}× erkannt</span>
-                </span>
-                <span className="shrink-0 text-lg font-semibold tabular-nums">{p[scope]}</span>
-              </li>
-            ))}
-          </ol>
+          <Board board={game.board} before={before} scope={scope} me={game.me} />
           <p className="mt-2 text-sm text-ink-3">Punkte zählen, sobald eine Runde aufgelöst ist.</p>
         </section>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { claude } from '../lib/api.js'
 import { today } from '../lib/dates.js'
 import { deckOf } from '../lib/decks.js'
@@ -184,6 +184,19 @@ function Summary({ stats, options, onClose, onRestart }) {
   )
 }
 
+// Wie ein Kartenstapel: Gewusste Karten fliegen nach rechts weg, die anderen
+// nach links zurueck in den Stapel; die naechste rueckt von unten nach. Mit
+// "Bewegung reduzieren" bleibt davon nur das Ueberblenden.
+const CARD = {
+  waiting: { opacity: 0, y: 14, scale: 0.95 },
+  shown: { opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, transition: { duration: 0.28, ease: [0.2, 0.8, 0.2, 1] } },
+  gone: ({ known, still }) => ({
+    opacity: 0,
+    ...(!still && { x: known ? 140 : -140, rotate: known ? 9 : -9 }),
+    transition: { duration: 0.22, ease: 'easeIn' },
+  }),
+}
+
 export default function Session({ options, onClose, onRestart }) {
   const claudeOn = useStore((s) => s.data.claude)
   const lang = useStore((s) => s.settings.lang)
@@ -198,6 +211,8 @@ export default function Session({ options, onClose, onRestart }) {
   const [result, setResult] = useState(null)
   const [input, setInput] = useState('')
   const [stats, setStats] = useState({ answered: 0, correct: 0, missed: [] })
+  const still = useReducedMotion()
+  const [known, setKnown] = useState(true) // letzte Bewertung: bestimmt, wohin die Karte fliegt
   const inputRef = useRef(null)
   const attempt = useRef(0)
 
@@ -306,6 +321,7 @@ export default function Session({ options, onClose, onRestart }) {
       setQueue(nextQueue)
     }
 
+    setKnown(known)
     attempt.current++
     setResult(null)
     setInput('')
@@ -354,16 +370,15 @@ export default function Session({ options, onClose, onRestart }) {
           <span className="w-12 text-right text-sm text-ink-3 tabular-nums">{index + 1}/{queue.length}</span>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-          <AnimatePresence mode="wait" initial={false}>
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-3">
+          <AnimatePresence mode="wait" initial={false} custom={{ known, still }}>
             <motion.div
               key={`${index}`}
-              // Wie ein Kartenstapel: die fertige Karte wird schraeg weggeschoben,
-              // die naechste rueckt von unten nach. Mit "Bewegung reduzieren"
-              // bleibt davon nur das Ueberblenden.
-              initial={{ opacity: 0, y: 14, scale: 0.95 }}
-              animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, transition: { duration: 0.28, ease: [0.2, 0.8, 0.2, 1] } }}
-              exit={{ opacity: 0, x: -90, rotate: -7, transition: { duration: 0.22, ease: 'easeIn' } }}
+              variants={CARD}
+              custom={{ known, still }}
+              initial="waiting"
+              animate="shown"
+              exit="gone"
               onClick={item.mode === MODE.flip && phase === 'ask' ? flipCard : undefined}
             >
               <FlashCard item={item} result={result} claudeOn={claudeOn} lang={lang} deck={deck} />
