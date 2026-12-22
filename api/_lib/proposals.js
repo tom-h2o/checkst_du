@@ -9,7 +9,7 @@ import { HttpError } from './http.js'
 import { TABS, dataRange } from './schema.js'
 import { stamp } from './rounds.js'
 import { pushOwner } from './feedback.js'
-import { sendToAll } from './push.js'
+import { sendToOwner } from './push.js'
 
 const TAB = TABS.vorschlaege
 const WORDS = TABS.woerter
@@ -58,8 +58,11 @@ export function cleanFields(input) {
 
 async function loadAll(store) {
   const [rows] = await store.read([{ tab: TAB.title, range: dataRange(TAB) }])
-  return rows.map((r, i) => ({ ...proposalFromRow(r), row: i + 2 })).filter((p) => p.id)
+  return proposalsFromRows(rows)
 }
+
+/** Datenzeilen (ohne Kopfzeile) -> Vorschlaege. */
+export const proposalsFromRows = (rows) => rows.map((r, i) => ({ ...proposalFromRow(r), row: i + 2 })).filter((p) => p.id)
 
 /**
  * Was ein Nutzer sieht: offene Vorschlaege aller (neueste zuerst), dazu die
@@ -100,7 +103,7 @@ async function addWord(store, f) {
  * Neuer Vorschlag. Vom Besitzer landet das Wort sofort im Woerterbuch (der
  * Vorschlag wird als angenommen vermerkt); sonst bekommt er eine Push-Nachricht.
  */
-export async function createProposal(store, me, input, now = new Date(), send = sendToAll) {
+export async function createProposal(store, me, input, now = new Date(), send = sendToOwner) {
   const fields = cleanFields(input)
   const p = {
     id: `wv-${randomBytes(4).toString('hex')}`,

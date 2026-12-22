@@ -1,5 +1,5 @@
-// Wird vom Service Worker geladen: zeigt Lern-Erinnerungen an und oeffnet
-// die App, wenn man die Benachrichtigung antippt.
+// Wird vom Service Worker geladen: zeigt Push-Nachrichten an und oeffnet beim
+// Antippen die App, bei Spiel-Nachrichten (open: 'meeting') direkt das Spiel.
 self.addEventListener('push', (event) => {
   let message = { title: 'Zeit zum Wiederholen', body: 'Zeit für eine kurze Wiederholung.' }
   try {
@@ -12,17 +12,22 @@ self.addEventListener('push', (event) => {
       body: message.body,
       icon: '/icon-v2-192.png',
       badge: '/icon-v2-192.png',
-      tag: 'repaso-erinnerung',
+      // Gleiche Art ersetzt sich (neuer Spielstand statt altem), verschiedene stehen nebeneinander.
+      tag: `checkstdu-${message.tag || 'hinweis'}`,
+      data: { open: message.open === 'meeting' ? 'meeting' : null },
     }),
   )
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const target = event.notification.data?.open
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       const open = clients.find((c) => 'focus' in c)
-      return open ? open.focus() : self.clients.openWindow('/')
+      if (!open) return self.clients.openWindow(target ? `/?open=${target}` : '/')
+      if (target) open.postMessage({ type: 'open', target })
+      return open.focus()
     }),
   )
 })

@@ -57,6 +57,21 @@ export default function App() {
   }
   const [session, setSession] = useState(null) // { kind: 'vocab' | 'problems' | 'random' | 'meeting', extraNew?: boolean, view?: 'guide' | 'admin' }
 
+  // Push-Nachricht zum Spiel angetippt: laeuft die App schon, meldet es der
+  // Service Worker, sonst steht es in der Adresse (public/push-sw.js).
+  useEffect(() => {
+    const openMeeting = () => setSession((s) => (s?.kind === 'meeting' ? s : { kind: 'meeting' }))
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('open') === 'meeting') {
+      url.searchParams.delete('open')
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      openMeeting()
+    }
+    const onMessage = (event) => event.data?.type === 'open' && event.data.target === 'meeting' && openMeeting()
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [])
+
   useEffect(() => {
     // Einladungslink (?code=...) meldet direkt an; sonst wie gewohnt abgleichen.
     if (!loginFromLink()) refresh()

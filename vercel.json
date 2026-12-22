@@ -2,7 +2,25 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "functions": {
-    "api/claude.js": { "maxDuration": 30 },
-    "api/cron.js": { "maxDuration": 60 }
+    "api/claude.js": {
+      "maxDuration": 30
+    },
+    "api/cron.js": {
+      "maxDuration": 60
+    },
+    "api/tick.js": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "takt": {
+      "schedule": "*/15 * * * *",
+      "function": "api/tick"
+    }
   }
 }

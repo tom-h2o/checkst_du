@@ -16,25 +16,21 @@
 // Die Antwort ist der neue Stand, bei "protocol" { protocol }.
 import { HttpError, body, endpoint, ownerOnly } from './_lib/http.js'
 import { getStore } from './_lib/store.js'
-import { ensureSchema } from './_lib/schema.js'
+import { withSchema } from './_lib/schema.js'
+import { announceRounds } from './_lib/announce.js'
 import {
   addTip, chooseWord, roundProtocol, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
 } from './_lib/game.js'
 
-/** Fehlen die Blaetter des Spiels noch (aelteres Sheet), anlegen und einmal wiederholen. */
-async function withSchema(store, run) {
-  try {
-    return await run()
-  } catch (err) {
-    if (err instanceof HttpError || (await ensureSchema(store)).length === 0) throw err
-    return run()
-  }
-}
-
 export default endpoint({
   async GET(req) {
     const store = getStore()
-    return withSchema(store, async () => gameView(evaluate(await loadGame(store)), req.user.name))
+    return withSchema(store, async () => {
+      const ev = evaluate(await loadGame(store))
+      // Laeuft der Countdown ab, merkt es zuerst, wer die App gerade offen hat.
+      await announceRounds(store, ev, req.user.name)
+      return gameView(ev, req.user.name)
+    })
   },
 
   async POST(req) {
@@ -90,6 +86,7 @@ export default endpoint({
       }
       const ev = evaluate(await loadGame(store))
       await housekeeping(store, ev)
+      await announceRounds(store, ev, me)
       return gameView(ev, me)
     })
   },

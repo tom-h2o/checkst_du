@@ -7,6 +7,7 @@ import { loadAudio } from './audio.js'
 import { today } from './dates.js'
 import { DECKS, DECK_LIST, PRIMARY_DECK } from './decks.js'
 import { applyAnswer, cardKey } from './session.js'
+import { forgetDevice } from './push.js'
 
 const PREFIX = 'checkstdu.'
 // Bis zur Trennung lief die App unter Repaso: Gespeichertes einmalig uebernehmen,
@@ -174,10 +175,9 @@ export async function refresh() {
     save(deckKey(deck, 'lastSync'), Date.now())
     setSync({ status: 'idle', lastSync: Date.now() })
     flushAll()
-    loadGame()
-    loadFeedback()
-    loadProposals()
-    loadAudio()
+    // Spielstand, Feedback und Vorschlaege kommen seit Dezember 2026 gleich mit.
+    if (remote.game) set({ game: remote.game, feedback: remote.feedback, proposals: remote.proposals })
+    loadAudio({ words: remote.vocab.length })
     return true
   } catch (err) {
     handleError(err, deck)
@@ -237,6 +237,7 @@ export async function login(password) {
 }
 
 export function logout() {
+  forgetDevice()
   setPassword('')
   for (const deck of Object.keys(DECKS)) {
     for (const key of [...DECK_KEYS, 'lastSync']) {

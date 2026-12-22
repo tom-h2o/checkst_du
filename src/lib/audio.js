@@ -40,14 +40,41 @@ const cacheApi = () => (typeof caches !== 'undefined' ? caches : null)
 
 export const audioSupported = () => typeof Audio !== 'undefined'
 
+// Die Liste aendert sich selten: hoechstens zweimal am Tag holen, dazu bei
+// neuen Woertern. Jeder Abruf kostet eine der knappen Anfragen ans Sheet.
+const RELOAD_MS = 12 * 3_600_000
+const LOADED_KEY = 'checkstdu.audioLoaded'
+function readLoaded() {
+  try {
+    return JSON.parse(localStorage.getItem(LOADED_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+function writeLoaded(value) {
+  try {
+    localStorage.setItem(LOADED_KEY, JSON.stringify(value))
+  } catch {
+    // ohne Speicher wird die Liste eben jedes Mal geholt
+  }
+}
+
 /** Liste der fertigen Dateien vom Server holen und im Hintergrund zwischenspeichern. */
-export async function loadAudio({ precache = true } = {}) {
+export async function loadAudio({ precache = true, words = 0 } = {}) {
+  const loaded = readLoaded()
+  if (urls.size && loaded?.words === words && Date.now() - loaded.at < RELOAD_MS) {
+    enabled = true
+    if (precache) precacheAll()
+    return
+  }
   try {
     const res = await api('tts', { timeout: 40000 }) // beim Besitzer erzeugt der Server dabei fehlende Dateien
     enabled = Boolean(res.enabled)
     if (!enabled) return
     for (const [text, url] of Object.entries(res.audio || {})) urls.set(text, url)
     writeMap()
+    // Hat der Server noch nicht alle erzeugt (Besitzer), beim naechsten Mal wieder fragen.
+    if (!res.sync?.remaining && !res.sync?.error) writeLoaded({ at: Date.now(), words })
     if (precache) precacheAll()
   } catch {
     // offline oder Server-Fehler: es bleibt bei der gespeicherten Liste

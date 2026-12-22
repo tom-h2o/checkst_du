@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { clearLocalCache, logout, refresh, updateSettings, useStore } from '../lib/store.js'
 import { deckOf } from '../lib/decks.js'
 import {
-  disableReminder, enableReminder, needsInstall, pushSupported, reminderStatus, sendTestReminder, setReminderHour,
+  disableReminder, enableReminder, needsInstall, pushStatus, pushSupported, sendTestPush, setGamePush, setReminderHour,
 } from '../lib/push.js'
 import { canSpeak, hasVoice, speak } from '../lib/speech.js'
 import { filterOf, filterVocab, newPerDayOf } from '../lib/filters.js'
@@ -130,13 +130,14 @@ function WordFilter({ settings, deck, vocab }) {
   )
 }
 
-function Reminder() {
-  const [status, setStatus] = useState(null) // { available, enabled, hour }
+/** Push-Nachrichten: zum Spiel fuer alle, dazu die Lern-Erinnerung fuer den Besitzer. */
+function Notifications({ owner }) {
+  const [status, setStatus] = useState(null) // { available, game, enabled, hour }
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    reminderStatus().then(setStatus, () => setStatus({ available: false, enabled: false, hour: 19, unreachable: true }))
+    pushStatus().then(setStatus, () => setStatus({ available: false, game: false, enabled: false, hour: 19, unreachable: true }))
   }, [])
 
   async function run(task, done) {
@@ -157,44 +158,55 @@ function Reminder() {
 
   const blocked =
     status.unreachable ? 'Der Server ist gerade nicht erreichbar.' :
-    !pushSupported() ? 'Dieser Browser unterstützt keine Push-Benachrichtigungen.' :
     needsInstall() ? 'Auf dem iPhone zuerst über „Teilen → Zum Home-Bildschirm“ installieren und die App von dort öffnen.' :
-    !status.available ? 'Auf dem Server sind noch keine VAPID-Schlüssel hinterlegt (siehe README).' : ''
+    !pushSupported() ? 'Dieser Browser unterstützt keine Push-Benachrichtigungen.' :
+    !status.available ? 'Push ist auf dem Server noch nicht eingerichtet.' : ''
 
   return (
     <>
-      <Row label="Tägliche Erinnerung" hint={blocked || 'Nur wenn etwas fällig ist, höchstens einmal am Tag.'}>
+      {blocked && <p className="mb-1 rounded-2xl bg-raised px-4 py-3 text-sm text-ink-2">{blocked}</p>}
+      <Row label="Meeting-Spiel" hint="Wenn jemand als Erstes sein Wort untergebracht hat und wenn die Runde aufgelöst ist. Gilt für dieses Gerät.">
         <Toggle
-          label="Tägliche Erinnerung"
-          checked={status.enabled}
+          label="Nachrichten zum Meeting-Spiel"
+          checked={status.game}
           disabled={busy || Boolean(blocked)}
-          onChange={() => run(() => (status.enabled ? disableReminder() : enableReminder(status.hour)))}
+          onChange={(on) => run(() => setGamePush(on))}
         />
       </Row>
-      {status.enabled && (
-        <>
-          <Row label="Uhrzeit" hint="Zur vollen Stunde, kann sich etwas verspäten.">
-            <select
-              value={status.hour}
-              disabled={busy}
-              onChange={(e) => run(() => setReminderHour(Number(e.target.value)))}
-              aria-label="Uhrzeit der Erinnerung"
-              className="h-10 rounded-xl border border-line bg-surface px-3 text-base font-medium"
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-              ))}
-            </select>
-          </Row>
-          <Button
-            variant="secondary"
-            className="mt-1 w-full"
+      {owner && (
+        <Row label="Tägliche Lern-Erinnerung" hint="Nur wenn etwas fällig ist, höchstens einmal am Tag.">
+          <Toggle
+            label="Tägliche Lern-Erinnerung"
+            checked={status.enabled}
+            disabled={busy || Boolean(blocked)}
+            onChange={(on) => run(() => (on ? enableReminder(status.hour) : disableReminder()))}
+          />
+        </Row>
+      )}
+      {owner && status.enabled && (
+        <Row label="Uhrzeit" hint="Kann sich bis zu einer halben Stunde verspäten.">
+          <select
+            value={status.hour}
             disabled={busy}
-            onClick={() => run(sendTestReminder, (r) => (r.test?.sent ? 'Testnachricht gesendet.' : 'Die Testnachricht konnte nicht zugestellt werden.'))}
+            onChange={(e) => run(() => setReminderHour(Number(e.target.value)))}
+            aria-label="Uhrzeit der Erinnerung"
+            className="h-10 rounded-xl border border-line bg-surface px-3 text-base font-medium"
           >
-            Testnachricht senden
-          </Button>
-        </>
+            {Array.from({ length: 24 }, (_, h) => (
+              <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
+            ))}
+          </select>
+        </Row>
+      )}
+      {(status.game || status.enabled) && (
+        <Button
+          variant="secondary"
+          className="mt-1 w-full"
+          disabled={busy}
+          onClick={() => run(sendTestPush, (r) => (r.test?.sent ? 'Testnachricht gesendet.' : 'Die Testnachricht konnte nicht zugestellt werden.'))}
+        >
+          Testnachricht senden
+        </Button>
       )}
       {message && <p role="status" className="mt-3 text-sm text-ink-2">{message}</p>}
     </>
@@ -314,6 +326,10 @@ export default function Settings({ focus }) {
         </Section>
       )}
 
+      <Section title="Benachrichtigungen">
+        <Notifications owner={me.owner} />
+      </Section>
+
       <div ref={feedbackRef} className="scroll-mt-4">
         <Section
           title="Feedback"
@@ -328,13 +344,6 @@ export default function Settings({ focus }) {
           <Button variant="secondary" className="w-full" onClick={() => setShowNews(true)}>Änderungen anzeigen</Button>
         )}
       </Section>
-
-      {/* Die Erinnerung haengt am Lernstand des Besitzers. */}
-      {me.owner && (
-        <Section title="Erinnerung">
-          <Reminder />
-        </Section>
-      )}
 
       <Section
         title="Daten"
