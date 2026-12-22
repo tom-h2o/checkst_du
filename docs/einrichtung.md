@@ -21,7 +21,7 @@ Claude läuft standardmäßig mit `claude-sonnet-5-6`; mit `ANTHROPIC_MODEL=clau
 
 ## 2. Datenbank verbinden
 
-1. In Vercel im Projekt unter **Storage → Create Database** die Datenbank **Neon** anlegen, Region Frankfurt, und mit dem Projekt verbinden. Vercel trägt `DATABASE_URL` selbst ein.
+1. In Vercel im Projekt unter **Storage → Create Database** die Datenbank **Neon** anlegen, Region Frankfurt, und mit dem Projekt verbinden. Vercel trägt `DATABASE_URL` selbst ein. Die Server-Funktionen laufen ebenfalls in Frankfurt (`regions` in `vercel.json`), damit Abfragen kurz bleiben; liegt die Datenbank woanders, dort anpassen.
 2. Neu deployen und die App öffnen. Sie legt die Tabellen an und füllt das Wörterbuch mit einer Startliste von rund 155 Wörtern (siehe [Die Datenbank](datenbank.md)).
 
 ## 3. Auf dem iPhone installieren

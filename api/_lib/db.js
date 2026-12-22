@@ -14,7 +14,9 @@ let pool = null
 function connect() {
   const url = process.env.DATABASE_URL
   if (!url) throw new ConfigError('DATABASE_URL fehlt. Verbinde in Vercel unter „Storage“ eine Neon-Datenbank mit dem Projekt.')
-  pool = new pg.Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10_000 })
+  // Neon schreibt sslmode=require. pg prueft das Zertifikat dann ebenso wie bei
+  // verify-full, warnt aber bei jedem Start.
+  pool = new pg.Pool({ connectionString: url.replace('sslmode=require', 'sslmode=verify-full'), max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10_000 })
   // Ohne diesen Zuhoerer beendet eine getrennte Leerlauf-Verbindung den Prozess.
   pool.on('error', (err) => console.error('Datenbank-Verbindung getrennt:', err.message))
   attachDatabasePool(pool)
