@@ -1,4 +1,4 @@
-# Prueft jeden Pull Request und jeden Stand auf main: Unit-Tests, Build und
+# Prueft jeden Pull Request und jeden Stand auf main: Typen, Unit-Tests, Build und
 # ein Durchlauf im Browser. Braucht keine Secrets, die Tests laufen mit einer
 # Test-Datenbank im Arbeitsspeicher.
 name: Tests
@@ -29,6 +29,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
 

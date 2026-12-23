@@ -3,13 +3,13 @@
   "framework": "vite",
   "regions": ["fra1"],
   "functions": {
-    "api/claude.js": {
+    "api/claude.ts": {
       "maxDuration": 30
     },
-    "api/cron.js": {
+    "api/cron.ts": {
       "maxDuration": 60
     },
-    "api/tick.js": {
+    "api/tick.ts": {
       "maxDuration": 60,
       "experimentalTriggers": [
         {

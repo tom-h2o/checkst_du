@@ -47,10 +47,10 @@ Push funktioniert auf dem iPhone nur in der installierten App (ab iOS 16.4).
    | `CRON_SECRET` | langes, zufälliges Geheimnis (nur für den Ersatzweg unten) |
 
 3. In der App unter **Einstellungen → Benachrichtigungen** einschalten:
-   - **Meeting-Spiel** (alle, je Gerät): wenn das erste Wort untergebracht ist und wenn die Runde aufgelöst ist. Die Nachrichten nennen nie ein Wort (`api/_lib/announce.js`).
+   - **Meeting-Spiel** (alle, je Gerät): wenn das erste Wort untergebracht ist und wenn die Runde aufgelöst ist. Die Nachrichten nennen nie ein Wort (`api/_lib/announce.ts`).
    - **Tägliche Lern-Erinnerung** (nur der Besitzer): zur gewählten Stunde, höchstens einmal am Tag, und nur wenn etwas fällig ist oder neue Wörter warten.
 
-Den Takt gibt [Vercel Schedules](https://vercel.com/docs/schedules) vor: Der Zeitplan `takt` in `vercel.json` ruft alle 15 Minuten die nicht öffentliche Funktion `api/tick.js` auf (Hobby: Start bis zu 15 Minuten versetzt, rund 3 000 von 5 000 Läufen im Monat). Läuft der Countdown einer Runde ab, meldet die App das schon vorher, sobald jemand sie offen hat.
+Den Takt gibt [Vercel Schedules](https://vercel.com/docs/schedules) vor: Der Zeitplan `takt` in `vercel.json` ruft alle 15 Minuten die nicht öffentliche Funktion `api/tick.ts` auf (Hobby: Start bis zu 15 Minuten versetzt, rund 3 000 von 5 000 Läufen im Monat). Läuft der Countdown einer Runde ab, meldet die App das schon vorher, sobald jemand sie offen hat.
 
 **Ersatzweg:** Vercel Schedules ist noch eine Beta. `.github/workflows/erinnerung.yml` stößt dieselbe Arbeit über `/api/cron` an; GitHub startet den Workflow aber oft nur wenige Male am Tag. Dafür in Vercel `CRON_SECRET` setzen (siehe Tabelle) und im GitHub-Repository unter **Settings → Secrets and variables → Actions** anlegen: Variable `APP_URL` (die Vercel-Adresse ohne Schrägstrich am Ende) und Secret `CRON_SECRET` (derselbe Wert wie in Vercel).
 

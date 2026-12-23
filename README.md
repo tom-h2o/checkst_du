@@ -22,7 +22,7 @@ Alle Einzelheiten stehen unter [Funktionen](docs/funktionen.md) und [Mit Kollege
 
 | Bereich | Eingesetzt |
 | --- | --- |
-| Oberfläche | React, Vite, Tailwind CSS, Framer Motion, PWA mit Workbox |
+| Oberfläche | React, TypeScript, Vite, Tailwind CSS, Framer Motion, PWA mit Workbox |
 | Server | Vercel Functions, Vercel Schedules, Vercel Blob |
 | Daten | Neon Postgres |
 | Dienste | Claude API, Google Text-to-Speech, Web Push |
@@ -30,10 +30,10 @@ Alle Einzelheiten stehen unter [Funktionen](docs/funktionen.md) und [Mit Kollege
 
 Einige Lösungen, die man in der App nicht sieht:
 
-- **Lernen ohne Netz:** Antworten werden auf dem Gerät gespeichert und später mit dem Stand anderer Geräte zusammengeführt (`src/lib/store.js`).
-- **Schneller Start:** Der App-Start holt alle Inhalte mit einer einzigen Datenbank-Abfrage (`api/data.js`).
-- **Keine doppelten Wörter:** Spielzüge laufen in Transaktionen nacheinander, auch wenn alle gleichzeitig tippen (`api/_lib/store.js`).
-- **Faire Regeln:** Gezogen, gezählt und aufgelöst wird auf dem Server. Fremde Wörter schickt er erst, wenn die Runde vorbei ist (`api/_lib/game.js`).
+- **Lernen ohne Netz:** Antworten werden auf dem Gerät gespeichert und später mit dem Stand anderer Geräte zusammengeführt (`src/lib/store.ts`).
+- **Schneller Start:** Der App-Start holt alle Inhalte mit einer einzigen Datenbank-Abfrage (`api/data.ts`).
+- **Keine doppelten Wörter:** Spielzüge laufen in Transaktionen nacheinander, auch wenn alle gleichzeitig tippen (`api/_lib/store.ts`).
+- **Faire Regeln:** Gezogen, gezählt und aufgelöst wird auf dem Server. Fremde Wörter schickt er erst, wenn die Runde vorbei ist (`api/_lib/game.ts`).
 
 ## Einrichten
 
@@ -65,6 +65,12 @@ Unit-Tests für Spielregeln, Lernlogik und Server:
 npm test
 ```
 
+Typen prüfen (TypeScript, streng eingestellt):
+
+```bash
+npm run typecheck
+```
+
 Durchlauf im Browser mit Anmelden, Lernen, Suchen und einer ganzen Spielrunde:
 
 ```bash
@@ -89,16 +95,16 @@ npm run bilder
 
 ```
 api/                 Vercel-Functions
-  data.js            GET   alles für den App-Start mit einer Abfrage
-  progress.js        POST  Lernstand und Tageswerte speichern
-  claude.js          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting,
+  data.ts            GET   alles für den App-Start mit einer Abfrage
+  progress.ts        POST  Lernstand und Tageswerte speichern
+  claude.ts          POST  Erklärung bewerten, Beispielsatz, Eselsbrücke, Satz fürs Meeting,
                            Wortvorschlag ausfüllen
-  proposals.js       GET/POST Wortvorschläge (vorschlagen, zurückziehen, annehmen, ablehnen)
-  feedback.js        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
-  game.js            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
-  push.js                  Push-Abos der Geräte, Schalter für Spiel-Nachrichten und Lern-Erinnerung
-  tick.js, cron.js         regelmäßige Arbeit: Erinnerung, Auflösung melden, fehlende Aussprache-Dateien
-  tts.js             GET/POST Aussprache als MP3 (Google Text-to-Speech, gespeichert in Vercel Blob)
+  proposals.ts       GET/POST Wortvorschläge (vorschlagen, zurückziehen, annehmen, ablehnen)
+  feedback.ts        GET/POST Feedback (melden, Ich auch, löschen, erledigt, antworten)
+  game.ts            GET/POST Meeting-Spiel (Wochenrunde, Ziehen, Abhaken, Tipps, Rangliste)
+  push.ts                  Push-Abos der Geräte, Schalter für Spiel-Nachrichten und Lern-Erinnerung
+  tick.ts, cron.ts         regelmäßige Arbeit: Erinnerung, Auflösung melden, fehlende Aussprache-Dateien
+  tts.ts             GET/POST Aussprache als MP3 (Google Text-to-Speech, gespeichert in Vercel Blob)
   _lib/                    Datenbank, Tabellen, Nutzer, Spiellogik, Wochenrechnung,
                            Umzug aus dem Sheet, Startliste Jugendwörter
 src/

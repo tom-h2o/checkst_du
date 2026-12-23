@@ -47,7 +47,7 @@ Das Spiel findet im echten Meeting statt, nicht auf dem Bildschirm. Die App vert
 
 ## Evidence on Hand
 
-- Rund 155 Jugendwörter mit Bedeutung und Beispielsätzen (`api/_lib/jugendwoerter.js`), darunter die Auswahl zum „Jugendwort des Jahres“.
+- Rund 155 Jugendwörter mit Bedeutung und Beispielsätzen (`api/_lib/jugendwoerter.ts`), darunter die Auswahl zum „Jugendwort des Jahres“.
 - Bilder der App mit erfundenen Mitspielern: `docs/bilder/` (neu erzeugen mit `npm run bilder`).
 - Spielregeln und Abläufe: `docs/meeting-spiel.md`, `docs/funktionen.md`.
 - Es gibt keine Nutzungszahlen, Kundenstimmen oder Presse. Nicht erfinden.
