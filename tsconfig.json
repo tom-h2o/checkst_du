@@ -5,7 +5,6 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "types": ["node", "vite/client", "vite-plugin-pwa/client"],
     "strict": true,
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,

@@ -1,3 +1,6 @@
+/// <reference types="node" />
+/// <reference types="vite/client" />
+/// <reference types="vite-plugin-pwa/client" />
 // Browser-Funktionen, die noch nicht zum Standard gehoeren und deshalb in den
 // mitgelieferten Typen fehlen.
 
