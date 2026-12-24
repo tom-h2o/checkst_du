@@ -259,6 +259,7 @@ export type OwnerAction = 'trial_start' | 'trial_end' | 'close_round' | 'restart
 /** Zuege des Spiels (POST /api/game). */
 export type GameMove =
   | { action: 'draw' | 'redraw' | 'pass' | OwnerAction }
+  | { action: 'delete_round'; id: string }
   | { action: 'choose'; wordId: string }
   | { action: 'resolve'; said: boolean }
   | { action: 'tip'; challengeId: string; wordId: string }

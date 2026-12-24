@@ -120,3 +120,31 @@ test('Meeting-Spiel: gezogene Karten drehen sich um und lassen sich festlegen', 
 
   expect((await request.post('/api/game', { ...owner, data: { action: 'trial_end' } })).ok()).toBe(true)
 })
+
+test('Rundenprotokoll: der Besitzer löscht eine beendete Runde nach Rückfrage', async ({ page, request }) => {
+  const owner = { headers: { authorization: `Bearer ${TOM}` } }
+  const act = async (data: GameMove, code = TOM): Promise<GameView> => {
+    const res = await request.post('/api/game', { headers: { authorization: `Bearer ${code}` }, data })
+    expect(res.ok(), await res.text()).toBe(true)
+    return res.json()
+  }
+  await act({ action: 'trial_start' })
+  const { draw } = await act({ action: 'draw' }, ANNA)
+  await act({ action: 'choose', wordId: draw!.options[0] }, ANNA)
+  const { feed } = await act({ action: 'trial_end' })
+  await page.addInitScript((key) => localStorage.setItem('checkstdu.revealSeen', key), `${feed[0].id}|${feed[0].closedAt}`)
+
+  await page.goto(`/?code=${TOM}`)
+  await page.getByRole('button', { name: 'Spiel verwalten' }).first().click()
+  const log = page.locator('section', { has: page.getByRole('heading', { name: 'Rundenprotokoll' }) })
+  const rounds = log.getByRole('listitem').filter({ has: page.locator('[aria-expanded]') })
+  await expect(rounds.first()).toBeVisible()
+  const count = await rounds.count()
+  await rounds.first().locator('[aria-expanded]').click()
+  await log.getByRole('button', { name: 'Runde löschen' }).click()
+  await log.getByRole('button', { name: 'Löschen', exact: true }).click()
+  await expect(rounds).toHaveCount(count - 1)
+
+  const left: GameView = await (await request.get('/api/game', owner)).json()
+  expect(left.feed.map((r) => r.id)).not.toContain(feed[0].id)
+})

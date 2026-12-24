@@ -550,6 +550,22 @@ export async function restartRound(store: Store, now = new Date()) {
   }
 }
 
+/**
+ * Nur fuer den Besitzer: eine beendete Runde endgueltig loeschen - alle Zuege
+ * und Tipps, auch verworfene. Punkte, Verlauf und Protokoll verlieren sie damit.
+ */
+export async function deleteRound(store: Store, id: unknown, now = new Date()) {
+  const ev = evaluate(await loadGame(store), now)
+  const round = ev.rounds.get(str(id))
+  const known = round && [...ev.challenges, ...(ev.voided?.challenges ?? [])].some((c) => c.round === round.id)
+  if (!known) throw new HttpError(404, 'not_found', 'Diese Runde gibt es nicht mehr.')
+  if (round.closedAt == null) throw new HttpError(409, 'round_open', 'Diese Runde läuft noch. Löschen kannst du sie, sobald sie beendet ist.')
+  await store.remove('tips', { round: round.id })
+  await store.remove('challenges', { round: round.id })
+  // Ohne ihre Zuege ginge eine frueh beendete Runde sonst wieder auf: Sie bleibt bis zum Ende ihrer Zeit geschlossen.
+  if (now < round.end) await forceClose(store, ev, round.id, new Date(round.closedAt))
+}
+
 /** Nur fuer den Besitzer: eine Proberunde starten. Die Wochenrunde ruht solange. */
 export async function startTrial(store: Store, now = new Date()) {
   const ev = evaluate(await loadGame(store), now)

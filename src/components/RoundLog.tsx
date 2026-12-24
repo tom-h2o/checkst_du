@@ -2,9 +2,10 @@
 // abgehakt und getippt hat - ohne die Woerter (siehe roundProtocol in
 // api/_lib/game.ts).
 import { useEffect, useState } from 'react'
-import { api, errorText } from '../lib/api.js'
+import { api, errorText, needsNetText } from '../lib/api.js'
+import { gameAction } from '../lib/store.js'
 import type { CloseReason, ProtocolEvent, ProtocolRound } from '../lib/types.js'
-import { Icon, Spinner } from './ui.jsx'
+import { Button, Icon, Spinner } from './ui.jsx'
 
 const TZ = 'Europe/Berlin'
 const time = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: TZ })
@@ -54,7 +55,48 @@ function describe(e: ProtocolEvent) {
 
 const STATUS: Record<string, string> = { gesagt: 'untergebracht', 'nicht geschafft': 'nicht geschafft', offen: 'offen', abgehakt: 'abgehakt' }
 
-function Round({ round }: { round: ProtocolRound }) {
+/** Beendete Runde loeschen, mit Rueckfrage. */
+function DeleteRound({ round, title, onDeleted }: { round: ProtocolRound; title: string; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function remove() {
+    setBusy(true)
+    setError('')
+    try {
+      await gameAction({ action: 'delete_round', id: round.id })
+      onDeleted()
+    } catch (err) {
+      setError(needsNetText(err))
+      setBusy(false)
+    }
+  }
+
+  if (!asking) {
+    return (
+      <button type="button" onClick={() => setAsking(true)} className="mb-3 min-h-11 text-sm font-medium text-bad underline">
+        Runde löschen
+      </button>
+    )
+  }
+  return (
+    <div className="mb-3 rounded-2xl bg-raised p-4">
+      <p className="text-sm text-ink-2">
+        „{title}“ endgültig löschen? Alle Wörter und Tipps dieser Runde verschwinden für alle
+        {round.trial ? '. ' : ', und die Punkte daraus fallen aus der Rangliste. '}
+        Das lässt sich nicht rückgängig machen.
+      </p>
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <Button variant="outline" className="flex-1" disabled={busy} onClick={() => setAsking(false)}>Abbrechen</Button>
+        <Button className="flex-1" disabled={busy} onClick={remove}>{busy ? <Spinner /> : 'Löschen'}</Button>
+      </div>
+    </div>
+  )
+}
+
+function Round({ round, onDeleted }: { round: ProtocolRound; onDeleted: () => void }) {
   const [open, setOpen] = useState(false)
   const title = round.trial ? `Proberunde vom ${day(round.start)}` : `Runde bis ${day(round.end)}`
   let lastDay: string | null = null
@@ -91,6 +133,7 @@ function Round({ round }: { round: ProtocolRound }) {
           })}
         </ol>
       )}
+      {open && round.phase === 'closed' && <DeleteRound round={round} title={title} onDeleted={onDeleted} />}
     </li>
   )
 }
@@ -124,7 +167,7 @@ export default function RoundLog() {
         <p className="mt-3 text-ink-2">Noch keine Runden.</p>
       ) : (
         <ul className="mt-2 divide-y divide-line">
-          {rounds?.map((r) => <Round key={r.id} round={r} />)}
+          {rounds?.map((r) => <Round key={r.id} round={r} onDeleted={load} />)}
         </ul>
       )}
     </section>

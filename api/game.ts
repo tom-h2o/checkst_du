@@ -11,6 +11,7 @@
 //         action "config" { filter?, meeting? } Wortpool und Meeting-Termin setzen
 //         action "close_round"                 laufende Wochenrunde sofort schliessen
 //         action "restart_round"               Wochenrunde neu starten (alles dieser Runde verwerfen)
+//         action "delete_round" { id }         beendete Runde samt Zuegen, Tipps und Punkten loeschen
 //         action "trial_start" / "trial_end"   Proberunde starten bzw. beenden
 //         action "protocol"                    Zeitprotokoll aller Runden (ohne Woerter)
 // Die Antwort ist der neue Stand, bei "protocol" { protocol }.
@@ -19,7 +20,7 @@ import { HttpError, body, endpoint, ownerOnly, type Input } from './_lib/http.js
 import { getStore, type Store } from './_lib/store.js'
 import { announceRounds } from './_lib/announce.js'
 import {
-  addTip, chooseWord, roundProtocol, closeRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
+  addTip, chooseWord, roundProtocol, closeRound, configureGame, deleteRound, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, restartRound, startTrial,
 } from './_lib/game.js'
 
 /** Ein Zug; gibt den Stand danach zurueck. Alle Zuege laufen nacheinander. */
@@ -56,6 +57,10 @@ export const playMove = (store: Store, user: SessionUser, b: Input) =>
       case 'restart_round':
         ownerOnly({ user })
         await restartRound(tx)
+        break
+      case 'delete_round':
+        ownerOnly({ user })
+        await deleteRound(tx, b.id)
         break
       case 'trial_start':
         ownerOnly({ user })

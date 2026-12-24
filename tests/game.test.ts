@@ -7,9 +7,10 @@
 // ist spaetestens am 27.11. um 16 Uhr.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DB_START_MS, all, freshStore } from './db.js'
+import { playMove } from '../api/game.js'
 import { dayOf, roundAt, roundWindow, stamp } from '../api/_lib/rounds.js'
 import {
-  POINTS, addTip, chooseWord, closeRound, restartRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, startTrial,
+  POINTS, addTip, chooseWord, closeRound, deleteRound, restartRound, configureGame, drawWords, endTrial, evaluate, gameView, housekeeping, loadGame, passDraw, redrawWords, resolveChallenge, roundProtocol, startTrial,
 } from '../api/_lib/game.js'
 import { DECKS } from '../src/lib/decks.js'
 import { cleanMeetingFilter, cleanMeetingTime, meetingPool } from '../src/lib/meeting.js'
@@ -473,5 +474,65 @@ describe('Meeting-Spiel: Besitzer', () => {
     // Waehrend einer Proberunde geht es nicht.
     await startTrial(store, at('2026-11-27T11:00:00+01:00'))
     await expect(restartRound(store, at('2026-11-27T11:01:00+01:00'))).rejects.toMatchObject({ code: 'trial_running' })
+  })
+
+  it('loescht eine beendete Runde samt Tipps und Punkten, andere Runden bleiben', async () => {
+    const { store, view, play, tip } = await setup()
+    // Erste Woche: Anna bringt ihr Wort unter, Ben erkennt es.
+    const annas = await play('Anna')
+    await tip('Ben', 'Anna', annas, MONDAY)
+    await expect(deleteRound(store, '2026-11-27', at(MONDAY))).rejects.toMatchObject({ code: 'round_open' })
+    await resolveChallenge(store, 'Anna', true, at(MEETING))
+    // Zweite Woche: Tom bringt seins unter.
+    await play('Tom', '2026-11-30T10:00:00+01:00')
+    await resolveChallenge(store, 'Tom', true, at('2026-12-04T09:00:00+01:00'))
+    const later = '2026-12-07T10:00:00+01:00'
+    const total = (v: Awaited<ReturnType<typeof view>>, name: string) => v.board.find((p) => p.name === name)!.total
+    const before = await view('Anna', later)
+    expect([total(before, 'Anna'), total(before, 'Ben'), total(before, 'Tom')]).toEqual([POINTS.placed, POINTS.spotted, POINTS.placed])
+
+    await deleteRound(store, '2026-11-27', at(later))
+    const after = await view('Anna', later)
+    expect([total(after, 'Anna'), total(after, 'Ben'), total(after, 'Tom')]).toEqual([0, 0, POINTS.placed])
+    expect(after.feed.map((r) => r.id)).toEqual(['2026-12-04'])
+    expect(after.history).toEqual([])
+    expect(roundProtocol(evaluate(await loadGame(store), at(later))).map((r) => r.id)).toEqual(['2026-12-04'])
+    expect(await all(store, 'tips')).toEqual([])
+    await expect(deleteRound(store, '2026-11-27', at(later))).rejects.toMatchObject({ code: 'not_found' })
+    await expect(deleteRound(store, undefined, at(later))).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('laesst die laufende Woche nach dem Loeschen geschlossen und loescht auch Verworfenes', async () => {
+    const { store, view, play, tip } = await setup()
+    await play('Cem')
+    await restartRound(store, at(MONDAY)) // Cems Zug ist verworfen
+    const annas = await play('Anna')
+    const bens = await play('Ben')
+    await resolveChallenge(store, 'Anna', true, at(MEETING))
+    await resolveChallenge(store, 'Ben', true, at(MEETING))
+    await tip('Ben', 'Anna', annas, MEETING)
+    await tip('Anna', 'Ben', bens, MEETING) // alle fertig: Die Runde schliesst von selbst
+    const later = '2026-11-27T09:10:00+01:00'
+    expect((await view('Tom', later)).round.phase).toBe('closed')
+
+    await deleteRound(store, '2026-11-27', at(later))
+    expect(await all(store, 'challenges')).toEqual([])
+    expect(await view('Tom', later)).toMatchObject({ round: { phase: 'closed' }, canDraw: false, feed: [] })
+    // Neu starten oeffnet sie wieder; die naechste Woche beginnt ganz normal.
+    expect((await view('Tom', '2026-11-27T16:00:00+01:00')).canDraw).toBe(true)
+    await restartRound(store, at(later))
+    expect((await view('Tom', later)).canDraw).toBe(true)
+  })
+
+  it('holt eine geloeschte Proberunde nicht zurueck und laesst nur den Besitzer loeschen', async () => {
+    const { store, view, play } = await setup()
+    await startTrial(store, at(MONDAY))
+    await play('Anna', MONDAY)
+    await endTrial(store, at('2026-11-23T10:10:00+01:00'))
+    const later = '2026-11-23T10:15:00+01:00'
+    const id = (await view('Tom', later)).feed[0].id
+    await expect(playMove(store, { name: 'Anna', owner: false }, { action: 'delete_round', id })).rejects.toMatchObject({ status: 403 })
+    await deleteRound(store, id, at(later))
+    expect(await view('Tom', later)).toMatchObject({ round: { trial: false, phase: 'pick' }, feed: [] })
   })
 })
