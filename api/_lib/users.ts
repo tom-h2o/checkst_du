@@ -1,0 +1,155 @@
+// Nutzer der App "Checkst du?": Name und Zugangscode. Wer sich mit dem
+// App-Passwort anmeldet, ist der Besitzer; er hat keinen eigenen Code.
+import { randomInt } from 'node:crypto'
+import { HttpError } from './http.js'
+import { getStore, isMock, type Store } from './store.js'
+import type { NewCode, SessionUser, User } from '../../src/lib/types.js'
+
+const CACHE_MS = 30_000
+const MIN_CODE = 6
+
+/**
+ * Platzhalter fuer den Besitzer im frueheren Google Sheet. Neben "APP-PASSWORT" gilt auch der Name der
+ * Vercel-Variable (APP_PASSWORD) und jede Mischform aus Binde-/Unterstrich
+ * und -WORT/-WORD - die beiden Schreibweisen sind leicht zu verwechseln.
+ */
+export const isOwnerCode = (code: unknown) => /^APP[-_ ]?PASSWOR[TD]$/i.test(String(code ?? '').trim())
+
+/** Namen ohne Sonderzeichen, die in Listen und Links stoeren. */
+export const cleanName = (value: unknown) =>
+  String(value ?? '').replace(/[[\]*?:/\\']/g, '').replace(/\s+/g, ' ').trim().slice(0, 24)
+
+/**
+ * Liest die Nutzer aus dem frueheren Google Sheet (sheet.ts), Besitzer zuerst.
+ * `rows`: Zeilen des Blatts "Nutzer" ohne Kopfzeile
+ */
+export function usersFromRows(rows: unknown[][]): User[] {
+  const users: User[] = []
+  const names = new Set<string>()
+  const codes = new Set<string>()
+  let owner: User | null = null
+  for (const row of rows) {
+    const name = cleanName(row[0])
+    const code = String(row[1] ?? '').trim()
+    const key = name.toLowerCase()
+    if (!name || names.has(key)) continue
+    if (isOwnerCode(code)) {
+      if (owner) continue
+      owner = { name, code: '', owner: true }
+      names.add(key)
+      continue
+    }
+    // Zu kurze oder doppelte Codes gelten nicht - sonst waere unklar, wer sich anmeldet.
+    if (code.length < MIN_CODE || codes.has(code)) continue
+    names.add(key)
+    codes.add(code)
+    users.push({ name, code, owner: false })
+  }
+  return [owner ?? { name: names.has('ich') ? 'Besitzer' : 'Ich', code: '', owner: true }, ...users]
+}
+
+let cache: { at: number; users: User[] } | null = null
+
+/** Nach einer Aenderung sofort neu lesen. */
+export const forgetUsers = () => {
+  cache = null
+}
+
+/** Besitzer zuerst, sonst in der Reihenfolge des Anlegens. */
+export const ownerFirst = (users: User[]) => [...users].sort((a, b) => Number(b.owner) - Number(a.owner))
+
+/** Alle Nutzer, der Besitzer zuerst. */
+export async function readUsers(store = getStore()) {
+  if (cache && !isMock() && Date.now() - cache.at < CACHE_MS) return cache.users
+  const users = ownerFirst((await store.load('users')).users)
+  cache = { at: Date.now(), users }
+  return users
+}
+
+/** Fuer die Antwort an die App: nie den Code. */
+export const publicUser = (user: User): SessionUser => ({ name: user.name, owner: user.owner })
+
+// --- Zugangscodes und Verwaltung durch den Besitzer ---
+
+/**
+ * Woerter fuer Zugangscodes: kurz, ohne Umlaute, leicht zu tippen. Ein Code
+ * besteht aus zwei Woertern und einer dreistelligen Zahl, z. B.
+ * "fuchs-melone-427" - gut lesbar und mit rund 9 Mio. Moeglichkeiten nicht
+ * zu erraten (dazu bremst die Anmeldung Fehlversuche, siehe http.ts).
+ */
+const WORDS = [
+  'apfel', 'birne', 'kiwi', 'mango', 'melone', 'zitrone', 'banane', 'kirsche', 'pflaume', 'traube',
+  'fuchs', 'dachs', 'otter', 'biber', 'igel', 'hase', 'eule', 'adler', 'falke', 'rabe',
+  'panda', 'koala', 'tiger', 'zebra', 'lama', 'robbe', 'wal', 'delfin', 'krake', 'qualle',
+  'anker', 'boje', 'segel', 'insel', 'strand', 'welle', 'wolke', 'regen', 'blitz', 'donner',
+  'sonne', 'mond', 'stern', 'komet', 'rakete', 'planet', 'nebel', 'gipfel', 'tal', 'fluss',
+  'wald', 'tanne', 'eiche', 'birke', 'moos', 'farn', 'tulpe', 'rose', 'nelke', 'lilie',
+  'kakao', 'kaffee', 'brezel', 'waffel', 'kuchen', 'keks', 'nudel', 'pizza', 'suppe', 'salat',
+  'gitarre', 'trommel', 'geige', 'harfe', 'flöte', 'klavier', 'banjo', 'tuba', 'oboe', 'cello',
+  'kiesel', 'kristall', 'perle', 'opal', 'jade', 'bernstein', 'feder', 'pinsel', 'kreide', 'tinte',
+  'laterne', 'kerze', 'funke', 'flamme', 'kompass', 'karte', 'brücke', 'turm', 'mühle', 'hafen',
+].map((w) => w.replace('ö', 'oe').replace('ü', 'ue'))
+
+/** Neuer Zugangscode, z. B. "fuchs-melone-427"; nie einer, den es schon gibt. */
+export function newCode(taken = new Set<string>(), random: (max: number) => number = randomInt) {
+  for (;;) {
+    const a = WORDS[random(WORDS.length)]
+    let b = WORDS[random(WORDS.length)]
+    while (b === a) b = WORDS[random(WORDS.length)]
+    const code = `${a}-${b}-${100 + random(900)}`
+    if (!taken.has(code)) return code
+  }
+}
+
+/** Mitspieler fuer die Verwaltung in der App (nur Besitzer): Name und Code. */
+export async function listUsers(store: Store) {
+  return ownerFirst((await store.load('users')).users)
+}
+
+const notFound = () => new HttpError(404, 'not_found', 'Diese Person gibt es nicht mehr.')
+
+async function findUser(store: Store, name: unknown) {
+  const { users } = await store.load('users')
+  const key = cleanName(name).toLowerCase()
+  return { hit: users.find((u) => u.name.toLowerCase() === key), codes: new Set(users.map((u) => u.code)) }
+}
+
+/** Aendert die Nutzer; der Zwischenspeicher gilt danach nicht mehr. */
+async function changeUsers<T>(store: Store, run: (tx: Store) => Promise<T>) {
+  const result = await store.locked('users', run)
+  forgetUsers()
+  return result
+}
+
+/** Neue Person mit frischem Code anlegen. */
+export async function addUser(store: Store, name: unknown): Promise<NewCode> {
+  const clean = cleanName(name)
+  if (!clean) throw new HttpError(400, 'bad_request', 'Bitte einen Namen eingeben.')
+  return changeUsers(store, async (tx) => {
+    const { hit, codes } = await findUser(tx, clean)
+    if (hit) throw new HttpError(409, 'name_taken', `„${hit.name}“ gibt es schon. Nimm einen anderen Namen, z. B. mit Nachnamen-Initial.`)
+    const code = newCode(codes)
+    await tx.save('users', [{ name: clean, code, owner: false }])
+    return { name: clean, code }
+  })
+}
+
+/** Neuen Code fuer eine Person erzeugen; der alte gilt sofort nicht mehr. */
+export const resetCode = (store: Store, name: unknown): Promise<NewCode> =>
+  changeUsers(store, async (tx) => {
+    const { hit, codes } = await findUser(tx, name)
+    if (!hit) throw notFound()
+    if (hit.owner) throw new HttpError(400, 'owner', 'Du meldest dich mit dem App-Passwort an – das änderst du in Vercel.')
+    const code = newCode(codes)
+    await tx.save('users', [{ ...hit, code }])
+    return { name: hit.name, code }
+  })
+
+/** Person entfernen: Sie kann sich nicht mehr anmelden; Lernstand und Punkte bleiben gespeichert. */
+export const removeUser = (store: Store, name: unknown) =>
+  changeUsers(store, async (tx) => {
+    const { hit } = await findUser(tx, name)
+    if (!hit) throw notFound()
+    if (hit.owner) throw new HttpError(400, 'owner', 'Dich selbst kannst du nicht entfernen.')
+    await tx.remove('users', { name: hit.name })
+  })

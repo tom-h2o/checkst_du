@@ -2,7 +2,7 @@
 
 [Zurück zur Übersicht](../README.md)
 
-Alle Daten liegen in einer Postgres-Datenbank bei Neon. Die Tabellen legt die App beim ersten Aufruf selbst an, fehlende Spalten ergänzt sie später ebenso (`api/_lib/tables.js`, `api/_lib/setup.js`).
+Alle Daten liegen in einer Postgres-Datenbank bei Neon. Die Tabellen legt die App beim ersten Aufruf selbst an, fehlende Spalten ergänzt sie später ebenso (`api/_lib/tables.ts`, `api/_lib/setup.ts`).
 
 | Tabelle | Inhalt | Eindeutig je |
 | --- | --- | --- |
@@ -18,10 +18,10 @@ Alle Daten liegen in einer Postgres-Datenbank bei Neon. Die Tabellen legt die Ap
 
 - `dir` im Lernstand ist `W-B` (Wort → Bedeutung) oder `B-W`.
 - `round` ist der Kalendertag, an dem die Runde spätestens endet (ein Freitag, z. B. `2026-12-04`); Proberunden heißen `probe-…`. Den Stand einer Runde rechnet die App bei jedem Abruf aus `challenges` und `tips`.
-- `voided` markiert Züge einer neu gestarteten Runde. Sie zählen nicht, stehen aber im Rundenprotokoll.
+- `voided` markiert Züge einer neu gestarteten Runde. Sie zählen nicht, stehen aber im Rundenprotokoll. Löscht der Besitzer eine Runde dort, verschwinden ihre Zeilen aus `challenges` und `tips` ganz.
 - `similar` nennt Wörter mit fast gleicher Bedeutung. Sie werden füreinander nicht als falsche Antwort angeboten.
 - `year` ist nur bei Wörtern aus der Auswahl zum „Jugendwort des Jahres“ gefüllt, `flag` kennzeichnet z. B. „derb“, „abwertend“ oder „veraltet“.
-- Spielzüge laufen in Transaktionen nacheinander ab (`store.locked` in `api/_lib/store.js`). So ziehen zwei Leute nie dasselbe Wort, auch wenn sie gleichzeitig tippen.
+- Spielzüge laufen in Transaktionen nacheinander ab (`store.locked` in `api/_lib/store.ts`). So ziehen zwei Leute nie dasselbe Wort, auch wenn sie gleichzeitig tippen.
 
 Von Hand ansehen und ändern lassen sich die Daten in der [Neon-Konsole](https://console.neon.tech/) unter **Tables**. Dort sind auch Zugangscodes und die geheimen Wörter der laufenden Runde lesbar.
 
