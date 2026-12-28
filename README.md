@@ -37,7 +37,7 @@ Einige Lösungen, die man in der App nicht sieht:
 
 ## Einrichten
 
-Die Anleitung für Vercel, Datenbank, Push und Aussprache steht unter [Einrichtung](docs/einrichtung.md), der Aufbau der Tabellen unter [Die Datenbank](docs/datenbank.md).
+Die Anleitung für Vercel, Datenbank, Push und Aussprache steht unter [Einrichtung](docs/einrichtung.md), der Aufbau der Tabellen unter [Die Datenbank](docs/datenbank.md), die Technik der Aussprache unter [Sprachausgabe](docs/sprachausgabe.md).
 
 ## Lokal entwickeln
 
